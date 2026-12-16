@@ -11,6 +11,7 @@
 #include "vr/game_options.h"
 #include "vr/motion.h"
 #include "vr/spidey_sense.h"
+#include "vr/swing_drive.h"
 
 namespace tvr {
 namespace {
@@ -115,9 +116,6 @@ std::atomic<bool> g_anchor_on{false};
 std::atomic<float> g_anchor[3];
 std::atomic<long> g_anchor_pivots{0}, g_anchor_lines{0}, g_anchor_refused{0}, g_swing_enters{0};
 std::atomic<float> g_anchor_rope{0};  // the game's rope length at the last swing given our pivot (units)
-// ... and its rope taken in (set_swing_reel): the Swing state (a guest address) that hangs from our pivot
-std::atomic<std::uint32_t> g_reel_state{0};
-std::atomic<float> g_reel_rate{0}, g_reel_least{0}, g_reeled{0}, g_reel_shortest{0};
 
 bool anchor_now(float out[3]) {
     if (!g_anchor_on.load(std::memory_order_relaxed)) return false;
@@ -139,7 +137,6 @@ bool swing_enter_hook(Cpu& cpu) {
     std::uint32_t* r = guest_regs(cpu);
     if (r == nullptr) return false;
     g_swing_enters.fetch_add(1, std::memory_order_relaxed);
-    g_reel_state.store(0, std::memory_order_relaxed);
     float a[3];
     if (!anchor_now(a)) return false;
     const std::uint32_t player = rd(0x134f4b0 + kBias);
@@ -153,33 +150,6 @@ bool swing_enter_hook(Cpu& cpu) {
     const float dx = a[0] - at[0], dy = a[1] - at[1], dz = a[2] - at[2];
     g_anchor_rope.store(std::sqrt(dx * dx + dy * dy + dz * dz), std::memory_order_relaxed);
     g_anchor_pivots.fetch_add(1, std::memory_order_relaxed);
-    g_reel_state.store(r[0], std::memory_order_relaxed);
-    return false;
-}
-
-// 0.6.4 the Swing state's update 0x2dae3c (r0 the state, r1 the ms, r2 the player; push {r4-r11, lr}; mov r7, r0): when
-// he is farther from the pivot than the rope state+0x2c is long, it moves him toward it, the step capped by the time and
-// cast for walls first (d3.txt lines 460-520). So the rope made shorter here, a little each update, reels him in the
-// game's own way. Only the swing the port gave its pivot (the state its enter hook saw), only ever shorter.
-bool swing_update_hook(Cpu& cpu) {
-    const float rate = g_reel_rate.load(std::memory_order_relaxed);
-    if (!(rate > 0)) return false;
-    const std::uint32_t* r = guest_regs(cpu);
-    if (r == nullptr || r[0] == 0 || r[0] != g_reel_state.load(std::memory_order_relaxed)) return false;
-    const std::uint32_t player = rd(0x134f4b0 + kBias);
-    if (player == 0 || r[2] != player) return false;
-    const int ms = static_cast<int>(r[1]);
-    if (ms <= 0 || ms > 200) return false;
-    float* rope = guest_ptr<float>(r[0] + 0x2c);
-    const float least = g_reel_least.load(std::memory_order_relaxed);
-    if (rope == nullptr || !std::isfinite(*rope) || *rope < 1.0f || *rope > 1e5f || !(least > 0) || *rope <= least) {
-        return false;
-    }
-    const float to = std::max(least, *rope - rate * static_cast<float>(ms) * 0.001f);
-    g_reeled.store(g_reeled.load(std::memory_order_relaxed) + (*rope - to), std::memory_order_relaxed);
-    const float was = g_reel_shortest.load(std::memory_order_relaxed);
-    if (was <= 0 || to < was) g_reel_shortest.store(to, std::memory_order_relaxed);
-    *rope = to;
     return false;
 }
 
@@ -352,6 +322,12 @@ bool select_target_hook(Cpu& cpu) {
 // has them, Ghidra's FUN_ names are 0x10000 more). Each is checked against the instruction words expected there before
 // it goes in (a different binary: the hook stays out and the log says so). Each is an AOT function entry
 // (tools/hook_check.py checks it against libtasm2aot.so's table: anything else turns the AOT engine off).
+// 0x331168, once a game step: the swing's speed off the web, then the port's slow motion and sounds
+bool step_hook(Cpu& cpu) {
+    swing_drive_step();
+    return spidey_slowmo_hook(cpu);
+}
+
 std::vector<guest::HookSpec> make_list() {
     std::vector<guest::HookSpec> list;
     // first person by the game's own camera (engine_camera.h): the entry of the camera's matrix builder 0x7b7ae8
@@ -397,11 +373,13 @@ std::vector<guest::HookSpec> make_list() {
     list.push_back({0x2f1f38, "his animation events (haptics)", &anim_event_hook, 0xe92d4ff0, 0xe1a04000});
     // 0.6.4 Physics swinging: the swing hangs from his web's end (the Swing state's enter; push {r4-r11, lr}; mov r1, #0)
     list.push_back({0x2ef280, "swing pivot (the web's end)", &swing_enter_hook, 0xe92d4ff0, 0xe3a01000});
-    // ... and its rope reeled in (the Swing state's update; push {r4-r11, lr}; mov r7, r0)
-    list.push_back({0x2dae3c, "swing rope (reeled in)", &swing_update_hook, 0xe92d4ff0, 0xe1a07000});
+    // ... and his speed on it (swing_drive.h): the Swing state's update (push {r4-r11, lr}; mov r7, r0) and ReadySwing's
+    // (push {r4-r11, lr}; mov sl, r0)
+    list.push_back({0x2dae3c, "swing (his speed on the web)", &swing_update_hook, 0xe92d4ff0, 0xe1a07000});
+    list.push_back({0x2cb8a4, "swing's start (his speed on the web)", &ready_swing_update_hook, 0xe92d4ff0, 0xe1a0a000});
     // 0.6.4 the port's slow motion and the game's own sounds, asked at the game's slow-motion update, once a step (push
     // {r4-r6, lr}; ldr r5, [pc, #0xe8])
-    list.push_back({0x331168, "slow motion (Spider-Sense), the game's sounds", &spidey_slowmo_hook, 0xe92d4070, 0xe59f50e8});
+    list.push_back({0x331168, "slow motion (Spider-Sense), the game's sounds", &step_hook, 0xe92d4070, 0xe59f50e8});
     return list;
 }
 
@@ -457,12 +435,6 @@ void swing_anchor_line(std::uint32_t web) {
     g_anchor_lines.fetch_add(1, std::memory_order_relaxed);
 }
 
-void set_swing_reel(float units_per_second, float least_units) {
-    const bool ok = std::isfinite(units_per_second) && std::isfinite(least_units) && units_per_second > 0 && least_units > 0;
-    g_reel_least.store(ok ? least_units : 0.0f, std::memory_order_relaxed);
-    g_reel_rate.store(ok ? std::min(units_per_second, 3000.0f) : 0.0f, std::memory_order_relaxed);
-}
-
 SwingAnchorStats swing_anchor_stats() {
     SwingAnchorStats s;
     s.enters = g_swing_enters.exchange(0, std::memory_order_relaxed);
@@ -470,8 +442,6 @@ SwingAnchorStats swing_anchor_stats() {
     s.lines = g_anchor_lines.exchange(0, std::memory_order_relaxed);
     s.refused = g_anchor_refused.exchange(0, std::memory_order_relaxed);
     s.rope_units = g_anchor_rope.load(std::memory_order_relaxed);
-    s.reeled_units = g_reeled.exchange(0, std::memory_order_relaxed);
-    s.least_units = g_reel_shortest.exchange(0, std::memory_order_relaxed);
     return s;
 }
 

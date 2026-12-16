@@ -14,7 +14,7 @@ The hints the port shows in the headset (each once, when it first matters; Optio
 ## Swinging and moving
 
 - Pull a trigger with that hand open to shoot a web. Once it holds, pull that hand toward you to swing on it. A jumps.
-- Haul on the web to reel yourself in. Let go of the trigger to fly off, then shoot the next web.
+- Hold on and let the swing carry you, then let go of the trigger on the way up. Yank a web hard to zip to it.
 - That web met nothing to hold: with Webs attach on Buildings only, it must hit something (VR options, Swinging).
 - With Swing style on The game's own (VR options, Swinging), a trigger jumps and swings at once, as the game does:
 - Swing: hold a trigger with that hand open (the web comes from it) and point the hand the way to go. Tap a trigger to jump.

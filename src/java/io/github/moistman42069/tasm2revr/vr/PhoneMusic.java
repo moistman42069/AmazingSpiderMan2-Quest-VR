@@ -83,7 +83,7 @@ final class PhoneMusic {
     static volatile String error = "";
     static volatile float volume = 0.6f;
     private static volatile boolean pausedByApp;
-    private static volatile boolean appPaused;
+    private static volatile boolean appPaused, held;  // the app paused; the game held (the Quest menu up)
     private static int failed;  // songs in a row that could not be played (the player's thread)
     private static volatile String lastTitle = "";
     private static volatile boolean started;
@@ -418,7 +418,7 @@ final class PhoneMusic {
                 prepared = true;
                 durationMs = Math.max(0, p.getDuration());
                 failed = 0;
-                if (appPaused || pausedByApp) {
+                if (appPaused || held || pausedByApp) {
                     pausedByApp = true;  // (it starts when the game is back)
                     playing = false;
                     return;
@@ -536,6 +536,41 @@ final class PhoneMusic {
         p.release();
     }
 
+    /** The game held while the Quest menu is up, or going on again (VrSound.hold, from the game's thread). */
+    static void hold(boolean on) {
+        held = on;
+        waitOrGoOn(on);
+    }
+
+    private static void waitOrGoOn(final boolean wait) {
+        post(new Runnable() {
+            @Override
+            public void run() {
+                MediaPlayer p = player;
+                if (wait) {
+                    if (p != null && prepared && p.isPlaying()) {
+                        p.pause();
+                        playing = false;
+                        pausedByApp = true;
+                    }
+                    return;
+                }
+                if (appPaused || held) {
+                    return;  // (the other one still waits)
+                }
+                if (pausedByApp && p != null && prepared) {
+                    p.start();
+                    playing = true;
+                    tick();
+                }
+                pausedByApp = false;
+                if (scanned && tracks.isEmpty()) {
+                    scanNow();  // (back from Android's question: the folder may be open to us now)
+                }
+            }
+        });
+    }
+
     // the game paused (the headset off, the app left): the music waits; back: it goes on; the game quits: it stops
     private static void watchApp() {
         Context c = context();
@@ -546,37 +581,13 @@ final class PhoneMusic {
             @Override
             public void onActivityPaused(Activity a) {
                 appPaused = true;
-                post(new Runnable() {
-                    @Override
-                    public void run() {
-                        MediaPlayer p = player;
-                        if (p != null && prepared && p.isPlaying()) {
-                            p.pause();
-                            playing = false;
-                            pausedByApp = true;
-                        }
-                    }
-                });
+                waitOrGoOn(true);
             }
 
             @Override
             public void onActivityResumed(Activity a) {
                 appPaused = false;
-                post(new Runnable() {
-                    @Override
-                    public void run() {
-                        MediaPlayer p = player;
-                        if (pausedByApp && p != null && prepared) {
-                            p.start();
-                            playing = true;
-                            tick();
-                        }
-                        pausedByApp = false;
-                        if (scanned && tracks.isEmpty()) {
-                            scanNow();  // (back from Android's question: the folder may be open to us now)
-                        }
-                    }
-                });
+                waitOrGoOn(false);
             }
 
             @Override

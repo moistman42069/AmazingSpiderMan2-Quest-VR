@@ -704,7 +704,9 @@ public final class LauncherActivity extends Activity {
             });
             chip.setTextSize(13);
             chip.setPadding(dp(6), dp(8), dp(6), dp(8));
-            addWeighted(pages, chip, 1);
+            chip.setMaxLines(1);
+            // each as wide as its name needs (the same width for all put "Hands and haptics" on two lines)
+            addWeighted(pages, chip, chip.getPaint().measureText(name) / getResources().getDisplayMetrics().density + 28);
         }
         page.addView(pages);
 

@@ -19,11 +19,11 @@ Hands: **the grip alone is always a fist**; an open hand is the grip let go. Ges
 | --- | --- |
 | **Jump** | A |
 | **Shoot a web** | Pull a trigger with that hand open: it flies where the hand points, and your hand closes on it once it holds. It never makes you jump |
-| **Swing** | Keep the trigger held and pull that hand toward you |
-| **Reel in** | Keep hauling that hand back on the web |
-| **Web lift** | A hard yank straight down on a web that holds nearly overhead |
+| **Swing** | Keep the trigger held: in the air the web carries you at once. On your feet, pull that hand toward you to take off |
+| **Web zip** | Yank a web that holds, hard: it throws you to where it sticks |
+| **Climb** | Close your other hand round the web (grip) and pull, hand over hand. Either hand keeps hold when the other lets go |
 | **Steer a swing** | Point the web hand the way to go (or use the left stick) |
-| **Let go** | Release the trigger, then shoot the next web, with either hand |
+| **Let go** | Release the trigger on the way up to fly on, then shoot the next web, with either hand |
 | **Flips** | In the air hold A and flick the stick: front, back, side flips, a twirl on the diagonals |
 
 ## Swinging (The game's own: VR options, Swinging, Swing style)

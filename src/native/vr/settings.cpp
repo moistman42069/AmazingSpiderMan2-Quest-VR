@@ -107,7 +107,8 @@ void settings_load() {
     b("swing_steer", s.swing_steer);
     i("swing_style", s.swing_style, 0, 1);
     i("web_attach", s.web_attach, 0, 1);
-    b("swing_reel", s.swing_reel);
+    b("swing_zip", s.swing_zip);
+    b("swing_boost", s.swing_boost);
     b("spidey_sense", s.spidey_sense);
     f("spidey_sense_cooldown", s.spidey_sense_cooldown, 5.0f, 120.0f);
     b("air_flip", s.air_flip);

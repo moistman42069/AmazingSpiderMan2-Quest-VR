@@ -70,14 +70,8 @@ struct SwingAnchorStats {
     long lines = 0;     // line updates whose end point was put at it
     long refused = 0;   // an anchor set but the state's player not the player: the game's own pick
     float rope_units = 0;  // the rope's length at the last pivot given (game units)
-    float reeled_units = 0;  // ... and how much of it was taken in (set_swing_reel)
-    float least_units = 0;   // the shortest the rope was made (0: not at all)
 };
 SwingAnchorStats swing_anchor_stats();  // since the last call
-// 0.6.4 the swing's rope taken in (web_swing.h swing_reel): while a swing hangs from the port's anchor, each update of
-// the Swing state (0x2dae3c, hooked: r0 the state, r1 the ms, r2 the player) first makes its rope (state+0x2c) shorter
-// by `units_per_second`, never under `least_units`, never longer. Set before each game step; 0: left alone.
-void set_swing_reel(float units_per_second, float least_units);
 
 // The hands' lines for the game's target pick, set before each game step (the same frame's lines MotionEvents.aim
 // gives, mapped to the world as CamPlan.web_offset is). kind 0 (AimKind kAimNone) for a hand with none. Both kinds 0:

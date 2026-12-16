@@ -37,6 +37,8 @@
 #include "vr/settings.h"
 #include "vr/space_warp.h"
 #include "vr/spidey_sense.h"
+#include "vr/swing_drive.h"
+#include "vr/swing_physics.h"
 #include "vr/vr_menu.h"
 #include "xr.h"
 
@@ -81,7 +83,7 @@ jmethodID g_opts_open = nullptr, g_opts_close = nullptr, g_opts_input = nullptr,
 jclass g_phone_cls = nullptr, g_sound_cls = nullptr;
 jmethodID g_ph_open = nullptr, g_ph_wake = nullptr, g_ph_close = nullptr, g_ph_game_closed = nullptr,
           g_ph_status = nullptr, g_ph_options = nullptr, g_ph_summary = nullptr, g_ph_input = nullptr,
-          g_ph_render = nullptr, g_sound_play = nullptr;
+          g_ph_render = nullptr, g_sound_play = nullptr, g_sound_hold = nullptr;
 
 // ---------------------------------------------------------------------------------------------------------------
 // State
@@ -127,26 +129,42 @@ struct PhysWeb {
     bool swung = false;        // the game's Swing state was seen since
     double out_since = -1;     // ... and is over since
     bool anchor_ok = false;    // the game was given its end as the pivot (anchor_for_game), as of this frame
-    float rope_at_pull = 0;    // metres
-    float over_ground = NAN;   // metres the end is above the ground he swung from (not near it: none)
     float to_game = 0;         // the strand's end eased to where the game's own line ends (its own pick), 0..1
     // the hand
     float haul = 0;            // m/s back along the web, smoothed
     Vec3 hand_was;
     bool hand_known = false;
     bool cut = false;          // let go by the port: for the motion's next frame
+    double shot_until = -1;    // a shot whose hand was not tracked: it leaves when the hand is back, up to this time
+    bool by_grip = false;      // the hand that shot it has let go: this one holds it, by its grip
+    int hold_id = 0;           // this hold on it (RopeHold.id)
+    float pull_was = 0;        // (its jerks: the strand quivers)
+    bool stood = false;        // for the motion's next frame: he stands, the web still holds
 };
 PhysWeb g_phys[2];
+// 0.6.4 (the owner: "you can grab the web to pull yourself up with either hand"): the other hand's web taken hold of by
+// this one, its grip closed round it. Nearer to where it sticks, it bears him; the other lets go or holds on below.
+struct WebTake {
+    bool on = false;
+    bool near_it = false;
+    int id = 0;
+};
+WebTake g_take[2];
+float g_grip_now[2] = {0, 0};
+int g_hold_ids = 0;
+Yank g_yank[2];
+float g_yank_way[2] = {0, 0};  // m/s of that hand back along its web, hardly smoothed
+DriveAsk g_drive;              // what the swing is asked for (swing_drive.h), as the last frame left it
 bool g_physics_on = false;     // this frame: Physics in first person
 int g_phys_shots = 0;
 float g_ground_up = NAN;       // the ground he last stood on (metres up), and when
 double g_ground_at = -100;
 struct PhysStats {             // the 10 s log
     long shots[2] = {}, caught[2] = {}, surface[2] = {}, missed[2] = {}, pulled[2] = {}, let_go[2] = {}, passed = 0;
-    long answers = 0, unseen = 0, fine = 0, anchor_frames = 0, anchor_no = 0, cut_out = 0, cut_land = 0, reel_frames = 0;
+    long answers = 0, unseen = 0, fine = 0, anchor_frames = 0, anchor_no = 0, cut_out = 0, cut_land = 0, stood = 0, taken[2] = {0, 0}, handed = 0, zips = 0;
     long enters = 0, pivots = 0, lines = 0, refused = 0, strand_frames[2] = {};
     double caught_sum = 0;     // metres
-    float rope = 0, reeled = 0, shortest = 0, haul_most = 0;
+    float rope = 0, haul_most = 0, zip_most = 0;
 };
 PhysStats g_ps;
 
@@ -407,8 +425,6 @@ float g_blink = 0;
 bool g_cam_motion_valid = false;
 float g_cam_last_pos[3] = {};
 float g_cam_last_yaw = 0;
-// haptics: the swing's pull (0.6.1: its pulses from this time, -1 while the game does not swing him)
-double g_pull_from = -1;
 // the phone
 bool g_poke_down = false;
 int g_pointer_lock = -1;          // the hand the pointer must be (the phone's other hand), -1 either
@@ -2982,6 +2998,8 @@ void step_hand_poses(const quest::FrameInfo& fi, const MotionEvents& mev, bool p
             const bool seen = engine_camera_web_line(h, line);
             if (g_phys[h].rope.live()) {  // 0.6.4: his own web: the web pose as it flies, then the hand closes on it
                 want = g_phys[h].rope.holding() ? WebHand::kHold : WebHand::kShoot;
+            } else if (g_take[h].on) {  // ... or the other hand's, taken hold of
+                want = WebHand::kHold;
             } else if (mev.swing_hand == h) {
                 // the web holds: the game's line says so; no line read: he has swung on it for a moment
                 const bool holds = (seen && line.state == 2) || (!seen && g_body_state == kMoveSwinging);
@@ -3143,6 +3161,7 @@ void web_haptics(const quest::FrameInfo& fi, const MotionEvents& mev, bool play,
     static Vec3 s_hand[2];
     static float s_hand_speed[2] = {0, 0};
     const int hold = mev.swing_hand;
+    const DriveState drive = swing_drive_state();
     for (int h = 0; h < 2; h++) {
         WebLine line;
         const WebRope& rope = g_phys[h].rope;  // (0.6.4 Physics: the port's own web before the game's line)
@@ -3165,7 +3184,9 @@ void web_haptics(const quest::FrameInfo& fi, const MotionEvents& mev, bool play,
         Floor& f = g_floor[h][1];
         f = Floor{0.0f, kFeelSwing};
         WebTension& t = g_tension[h];
-        const bool on_web = play && hold == h && (state == 2 || (state == 0 && g_body_state == kMoveSwinging));
+        const bool holds_it = rope.state == RopeState::kSwinging || g_take[h].on;  // (Physics: either hand, or both)
+        const bool on_web =
+            play && (holds_it || (hold == h && (state == 2 || (state == 0 && g_body_state == kMoveSwinging))));
         if (on_web) {
             float w = 1.0f, speed = 0;
             if (g_body_motion.known) {
@@ -3177,6 +3198,7 @@ void web_haptics(const quest::FrameInfo& fi, const MotionEvents& mev, bool play,
                 }
                 w = std::min(std::sqrt(a2) / 9.81f, 6.0f);
                 speed = std::sqrt(s2);
+                if (holds_it && drive.riding && drive.pull[h] < 1.0f) w = std::min(w, 0.4f);  // the other hand bears him
                 g_weights_most = std::max(g_weights_most, w);
             }
             if (t.step(w, speed, std::max(0.0f, s_hand_speed[h] - 0.4f))) {
@@ -3247,18 +3269,30 @@ void phys_web_drop(PhysWeb& p) {
     p.ask = 0;
 }
 
-// 0.6.4 Physics swinging, before the game's step (after the controllers): the webs pulled and let go, and what the
-// game's swing hangs from: the end of the web he swings on (game_events.h set_swing_anchor), its rope taken in as the
-// player hauls on it, and from near the ground until it clears it (web_swing.h swing_reel).
-void phys_webs_pulled(const MotionEvents& mev, double now) {
+// 0.6.4 Physics swinging, before the game's step (after the controllers): the webs that bear him from now on and the ones
+// let go, and what his swing hangs from: swing_drive.h moves him on every web a hand holds, and the game's own swing (his
+// animation, the turn of his body) has the end of one of them as its pivot (game_events.h set_swing_anchor).
+void phys_webs_pulled(const MotionEvents& mev, bool play, double now) {
     const float sc = std::max(1.0f, g_settings.world_scale);
+    const bool quiet = !g_physics_on || !play || player_fighting();  // no webs in the game's fights, as the motion has it
     for (int h = 0; h < 2; h++) {
         PhysWeb& p = g_phys[h];
+        const int o = 1 - h;
         p.cut = false;
         if (mev.web_let_go[h]) {
-            p.rope.let_go(now);
-            g_ps.let_go[h]++;
-            g_ps.passed += mev.web_passed[h] ? 1 : 0;
+            if (g_take[o].on && p.rope.holding() && !quiet) {  // the other hand has it: the web is that hand's now
+                g_phys[o] = p;
+                g_phys[o].by_grip = true;
+                g_phys[o].hold_id = g_take[o].id;
+                g_phys[o].hand_known = false;
+                g_phys[o].haul = 0;
+                g_take[o] = WebTake{};
+                p = PhysWeb{};
+                g_ps.handed++;
+            } else {
+                p.rope.let_go(now);
+                g_ps.let_go[h]++;
+            }
         }
         if (mev.web_pulled[h]) {
             p.rope.swing();
@@ -3266,21 +3300,54 @@ void phys_webs_pulled(const MotionEvents& mev, double now) {
             p.swung = false;
             p.out_since = -1;
             p.to_game = 0;
-            p.rope_at_pull = p.rope.length;
-            p.over_ground = NAN;
-            float at[3];
-            if (p.placed && g_up_known && player_position(at) && std::isfinite(g_ground_up) && now - g_ground_at < 6.0) {
-                const float up = at[g_up_axis] * g_up_sign / sc;
-                if (std::fabs(up - g_ground_up) < 8.0f) p.over_ground = p.end_w[g_up_axis] * g_up_sign / sc - g_ground_up;
-            }
+            p.hold_id = ++g_hold_ids;
             g_ps.pulled[h]++;
+            // off the ground: the pull throws him to the web, as a zip does (a swing from the street needs a start)
+            const bool feet = g_body_state == kMoveStanding || g_body_state == kMoveRunning || g_body_state == kMoveWall;
+            float at[3];
+            if (g_physics_on && feet && p.placed && player_position(at)) {
+                float z[3], l = 0;
+                for (int i = 0; i < 3; i++) z[i] = p.end_w[i] - at[i] - g_drive.hold[h].hand[i], l += z[i] * z[i];
+                l = std::sqrt(l);
+                const float speed = std::clamp(5.0f + 3.0f * mev.pull_speed[h], 8.0f, kZipMost);
+                for (float& v : z) v *= speed / std::max(l, 1.0f);
+                if (l > sc) swing_drive_zip(z);
+                g_yank[h].clear();
+                g_yank[h].last = now;  // (this pull is spent)
+                clip(h, now, 1.00f, 0.07f, 0.12f, kFeelSwing);
+            }
         }
+        if (p.by_grip && p.rope.live() && (quiet || g_grip_now[h] < 0.35f)) {
+            p.rope.let_go(now);
+            p.by_grip = false;
+            g_ps.let_go[h]++;
+            clip(h, now, 0.40f, 0.02f, 0.03f, kFeelSwing);
+        }
+        if (quiet) g_take[h] = WebTake{};
     }
     bool on = false;
-    Reel reel;
-    const int h = mev.swing_hand;
-    if (g_physics_on && h >= 0 && g_phys[h].rope.state == RopeState::kSwinging && g_phys[h].placed) {
+    int bears = -1;
+    for (int h = 0; h < 2; h++) {
         PhysWeb& p = g_phys[h];
+        DriveHold& d = g_drive.hold[h];
+        const PhysWeb& q = g_phys[1 - h];
+        const bool own = p.rope.state == RopeState::kSwinging && p.placed;
+        const bool taken = !own && g_take[h].on && q.rope.state == RopeState::kSwinging && q.placed;
+        d.on = g_physics_on && (own || taken);
+        if (!d.on) continue;
+        d.id = own ? p.hold_id : g_take[h].id;
+        const float* end = own ? p.end_w : q.end_w;
+        std::copy(end, end + 3, d.anchor);
+        if (own && (bears < 0 || h == mev.swing_hand)) bears = h;
+    }
+    g_drive.physics = g_physics_on;
+    g_drive.boosted = g_settings.swing_boost;
+    g_drive.per_metre = sc;
+    g_drive.up_axis = g_up_axis;
+    g_drive.up_sign = g_up_sign;
+    swing_drive_set(g_drive);
+    if (bears >= 0 && g_physics_on) {
+        PhysWeb& p = g_phys[bears];
         float at[3];
         on = g_up_known && player_position(at) && anchor_for_game(p.end_w, at, g_up_axis, g_up_sign, sc);
         // (once he swings on it the pivot stays it, wherever he is under it)
@@ -3288,11 +3355,8 @@ void phys_webs_pulled(const MotionEvents& mev, double now) {
         p.anchor_ok = on;
         (on ? g_ps.anchor_frames : g_ps.anchor_no)++;
         if (on) set_swing_anchor(true, p.end_w);
-        if (on && g_settings.swing_reel) reel = swing_reel(p.haul, p.rope_at_pull, p.over_ground);
     }
     if (!on) set_swing_anchor(false, nullptr);
-    set_swing_reel(reel.rate * sc, reel.least * sc);
-    g_ps.reel_frames += reel.rate > 0 ? 1 : 0;
 }
 
 // ... and after the step (the room and the world as they lie now): a web shot leaves the wrist, flies, catches or falls
@@ -3301,14 +3365,42 @@ void phys_webs_frame(const quest::FrameInfo& fi, const MotionEvents& mev, bool s
     const SwingAnchorStats sa = swing_anchor_stats();
     g_ps.enters += sa.enters, g_ps.pivots += sa.pivots, g_ps.lines += sa.lines, g_ps.refused += sa.refused;
     if (sa.pivots > 0) g_ps.rope = sa.rope_units / std::max(1.0f, g_settings.world_scale);
-    g_ps.reeled += sa.reeled_units / std::max(1.0f, g_settings.world_scale);
-    if (sa.least_units > 0) g_ps.shortest = sa.least_units / std::max(1.0f, g_settings.world_scale);
     if (g_up_known && (g_body_state == kMoveStanding || g_body_state == kMoveRunning) && g_body_prev_valid) {
         g_ground_up = g_body_prev[g_up_axis] * g_up_sign / std::max(1.0f, g_settings.world_scale);
         g_ground_at = now;
     }
     const WorldFromRoom w = seen ? overlay_world() : WorldFromRoom{};
     const int type = player_move_type();
+    const DriveState drive = swing_drive_state();
+    if (w.valid) {
+        // the stick as a way in the world (where the head looks is ahead), or, left alone, the way the web hand points
+        const auto level = [](Vec3 v) {
+            v.y = 0;
+            const float l = quest::length(v);
+            return l > 0.2f ? v * (1.0f / l) : Vec3{0, 0, 0};
+        };
+        const auto to_world = [&w](const Vec3& v, int i) {
+            return w.lin[3 * i] * v.x + w.lin[3 * i + 1] * v.y + w.lin[3 * i + 2] * v.z;
+        };
+        const Vec3 ahead = level(quest::rotate(fi.head.orientation, Vec3{0, 0, -1}));
+        const Vec3 right = level(quest::rotate(fi.head.orientation, Vec3{1, 0, 0}));
+        const float sx = fi.controls.left_x, sy = fi.controls.left_y, push = std::sqrt(sx * sx + sy * sy);
+        Vec3 way{0, 0, 0};
+        if (push > 0.2f) {
+            way = (right * sx + ahead * sy) * (1.0f / std::max(1.0f, push));
+        } else if (g_settings.swing_steer && mev.swing_hand >= 0 && fi.hand_valid[mev.swing_hand]) {
+            way = level(quest::rotate(fi.hand_aim[mev.swing_hand].orientation, Vec3{0, 0, -1})) * 0.5f;
+        }
+        for (int i = 0; i < 3; i++) g_drive.steer[i] = to_world(way, i) / std::max(1e-3f, w.scale);
+        // each hand from his point: as it is to the head, the head standing over it (his animation does not pull on ropes)
+        for (int h = 0; h < 2; h++) {
+            if (!g_frame_hands_valid || !g_frame_hand[h].valid) continue;
+            const Vec3 d = g_frame_hand[h].grip.position - fi.head.position;
+            for (int i = 0; i < 3; i++) {
+                g_drive.hold[h].hand[i] = to_world(d, i) + (i == g_up_axis ? 1.65f * g_up_sign * w.scale : 0.0f);
+            }
+        }
+    }
     for (int h = 0; h < 2; h++) {
         PhysWeb& p = g_phys[h];
         if (!w.valid) {  // no view of his own (a menu, a shot of the game's): the webs wait a moment, then are gone
@@ -3328,13 +3420,22 @@ void phys_webs_frame(const quest::FrameInfo& fi, const MotionEvents& mev, bool s
             glove_frame(hi.grip, h == 0, wrist, fingers, back);
             shooter = web_shooter(wrist, fingers, back);
         }
-        if (mev.web_shot[h] && hand && g_physics_on) {
-            p.rope.shoot(shooter, mev.shot_line[h].dir, g_settings.web_attach, now);
+        if (mev.web_shot[h]) p.shot_until = now + 0.3;
+        if (mev.web_let_go[h] || !g_physics_on) p.shot_until = -1;
+        if (p.shot_until >= now && hand) {
+            p.shot_until = -1;
+            const Vec3 dir = mev.web_shot[h] ? mev.shot_line[h].dir
+                                             : normalize(quest::rotate(fi.hand_aim[h].orientation, Vec3{0, 0, -1}));
+            p.rope.shoot(shooter, dir, g_settings.web_attach, now);
             p.placed = false;
             p.ask = ++g_phys_shots;
             p.fine = false;
-            p.swung = p.anchor_ok = false;
+            p.swung = p.anchor_ok = p.by_grip = p.stood = false;
+            p.hold_id = 0;
+            p.pull_was = 0;
             p.to_game = 0;
+            g_take[h] = WebTake{};  // (that hand has its own web now)
+            g_yank[h].clear();
             g_ps.shots[h]++;
             game_sound("ev_mc_web_shot");
         }
@@ -3400,11 +3501,44 @@ void phys_webs_frame(const quest::FrameInfo& fi, const MotionEvents& mev, bool s
             p.hand_known = false;
             p.haul = 0;
         }
+        // a web taken over from the hand that shot it bears him as any other: at once in the air
+        if (p.by_grip && p.rope.state == RopeState::kHeld && !drive.stood && now - p.pulled_at > 0.4 &&
+            (g_body_state == kMoveAir || g_body_state == kMoveSwinging)) {
+            p.rope.swing();
+            p.pulled_at = now;
+            p.swung = false;
+            p.out_since = -1;
+        }
+        p.rope.loose = p.rope.state == RopeState::kSwinging ? drive.loose[h] : 0.0f;
+        if (drive.pull[h] > p.pull_was + 14.0f) {  // a jerk on it
+            p.rope.tug_at = now;
+            p.rope.tug = std::min(1.0f, (drive.pull[h] - p.pull_was) / 60.0f);
+        }
+        p.pull_was += (drive.pull[h] - p.pull_was) * std::min(1.0f, dt / 0.08f);
+        if (drive.stood && p.rope.state == RopeState::kSwinging && now - p.pulled_at > 0.5) {
+            p.rope.stand();  // down on something, the web still in hand
+            p.stood = true;
+            p.pulled_at = now;
+            g_ps.stood++;
+        }
         if (p.rope.state == RopeState::kHeld && p.rope.length > 65.0f) {  // he left it far behind
             p.rope.let_go(now);
             p.cut = true;
         }
         if (p.rope.state != RopeState::kSwinging) continue;
+        if (drive.riding) {  // (his swing is over when the player says so)
+            p.swung = true;
+            p.out_since = -1;
+            continue;
+        }
+        if (g_physics_on && p.swung && now - p.pulled_at > 0.5 &&
+            (g_body_state == kMoveStanding || g_body_state == kMoveRunning)) {
+            p.rope.stand();  // he has landed: the web stays in his hand, and bears him again once he leaps or falls
+            p.stood = true;
+            p.pulled_at = now;
+            g_ps.stood++;
+            continue;
+        }
         // the swing's end: thrown out of it with the web behind him, or back on his feet or a wall, the web lets go (the
         // game would shoot itself a new one, or jump, for as long as the trigger is held: the next web is the player's)
         const bool feet = g_body_state == kMoveStanding || g_body_state == kMoveRunning || g_body_state == kMoveWall;
@@ -3435,6 +3569,74 @@ void phys_webs_frame(const quest::FrameInfo& fi, const MotionEvents& mev, bool s
     }
 }
 
+// 0.6.4 the hands on the webs, after phys_webs_frame: a free hand's grip closed round the other hand's web takes hold of it;
+// a strong yank back along a web that holds is a web zip: thrown to where it sticks, the stronger the faster.
+void phys_web_hands(const quest::FrameInfo& fi, bool seen, double now, float dt) {
+    static bool s_closed[2] = {false, false};
+    static Vec3 s_was[2];
+    static bool s_known[2] = {false, false};
+    const WorldFromRoom w = seen && g_physics_on ? overlay_world() : WorldFromRoom{};
+    const float grip[2] = {fi.controls.left_grip, fi.controls.right_grip};
+    for (int h = 0; h < 2; h++) {
+        g_grip_now[h] = grip[h];
+        const bool closed = grip[h] > (s_closed[h] ? 0.35f : 0.55f);
+        const bool pressed = closed && !s_closed[h];
+        s_closed[h] = closed;
+        const int o = 1 - h;
+        PhysWeb& theirs = g_phys[o];
+        const bool hands = g_frame_hands_valid && g_frame_hand[h].valid && g_frame_hand[o].valid;
+        WebTake& t = g_take[h];
+        const bool can = w.valid && theirs.rope.holding() && theirs.placed && !g_phys[h].rope.live();
+        if (!can || !closed) {
+            if (t.on) clip(h, now, 0.35f, 0.02f, 0.03f, kFeelSwing);
+            t.on = false;
+        }
+        const bool near_it = can && hands && !t.on &&
+                             rope_at_hand(g_frame_hand[h].grip.position, g_frame_hand[o].grip.position, theirs.rope.end()) >= 0;
+        if (near_it && !t.near_it) clip(h, now, 0.25f, 0.012f, 0.015f, kFeelSwing);  // it is there to take
+        t.near_it = near_it;
+        if (near_it && pressed) {
+            t.on = true;
+            t.id = ++g_hold_ids;
+            g_yank[h].clear();
+            g_ps.taken[h]++;
+            clip(h, now, 0.80f, 0.035f, 0.05f, kFeelSwing);
+        }
+        // the yank
+        const bool own = g_phys[h].rope.holding();
+        PhysWeb& web = own ? g_phys[h] : theirs;
+        const bool holds = w.valid && hands && web.placed && (own || t.on);
+        const Vec3 rel = hands ? g_frame_hand[h].grip.position - fi.head.position : Vec3{0, 0, 0};
+        if (!holds || !s_known[h] || !(dt > 1e-3f)) {
+            g_yank[h].clear();
+            g_yank_way[h] = 0;
+        } else {
+            const Vec3 way = normalize(web.rope.end() - g_frame_hand[h].grip.position);
+            const float back = std::clamp(-dot(rel - s_was[h], way) / dt, -10.0f, 10.0f);
+            g_yank_way[h] += (back - g_yank_way[h]) * std::min(1.0f, dt / 0.02f);
+            const float y = now - web.rope.held_at > 0.06 ? g_yank[h].step(g_yank_way[h], now, dt) : 0.0f;
+            if (y > 0 && g_settings.swing_zip) {
+                const float speed = zip_speed(y);
+                float z[3];
+                for (int i = 0; i < 3; i++) {
+                    z[i] = (w.lin[3 * i] * way.x + w.lin[3 * i + 1] * way.y + w.lin[3 * i + 2] * way.z) * speed /
+                           std::max(1e-3f, w.scale);
+                }
+                swing_drive_zip(z);
+                clip(h, now, 1.00f, 0.09f, 0.16f, kFeelSwing);
+                clip(o, now, 0.45f, 0.04f, 0.08f, kFeelSwing);
+                web.rope.tug_at = now;
+                web.rope.tug = 1;
+                game_sound("ev_mc_web_shot");
+                g_ps.zips++;
+                g_ps.zip_most = std::max(g_ps.zip_most, speed);
+            }
+        }
+        s_was[h] = rel;
+        s_known[h] = hands;
+    }
+}
+
 // The webs to draw this frame (over the game's own lines, web_strands) and the shots the depth is to look along.
 void phys_web_strands(OverlayFrame& ov, double now, float dt) {
     for (int h = 0; h < 2; h++) {
@@ -3447,11 +3649,11 @@ void phys_web_strands(OverlayFrame& ov, double now, float dt) {
         }
         Vec3 wrist, fingers, back;
         glove_frame(hi.grip, h == 0, wrist, fingers, back);
-        const Vec3 shooter = web_shooter(wrist, fingers, back);
+        const Vec3 shooter = p.by_grip ? hi.grip.position : web_shooter(wrist, fingers, back);
         const WebStrand game = ov.web[h];
         WebStrand s = p.rope.strand(shooter, now);
         // a web the game could not hang him from (below him, too near): he swings on its own pick, and the strand goes there
-        const bool theirs = p.rope.state == RopeState::kSwinging && !p.anchor_ok && game.on;
+        const bool theirs = p.rope.state == RopeState::kSwinging && !p.anchor_ok && game.on && !swing_drive_state().riding;
         p.to_game = std::clamp(p.to_game + (theirs ? dt : -dt) / 0.25f, 0.0f, 1.0f);
         if (game.on && p.to_game > 0) s.to = s.to + (game.to - s.to) * p.to_game;
         ov.web[h] = s;
@@ -3463,6 +3665,23 @@ void phys_web_strands(OverlayFrame& ov, double now, float dt) {
             ov.web_ray[h].dir = p.rope.dir;
             if (p.fine) ov.web_ray[h].lo = p.coarse.lo, ov.web_ray[h].range = p.coarse.hi;
         }
+    }
+    // a web in both hands: from the lower hand to the upper one, hanging a little, and on from there
+    for (int h = 0; h < 2; h++) {
+        WebStrand& low = ov.web[1 - h];
+        if (!g_take[h].on || !low.on || !g_frame_hands_valid || !g_frame_hand[h].valid) continue;
+        const Vec3 at = g_frame_hand[h].grip.position;
+        const bool upper = quest::length(low.to - at) < quest::length(low.to - low.from);
+        ov.web[h] = low;
+        ov.web[h].from = at;
+        if (upper) {
+            low.to = at;
+            low.slack = 0.04f;
+        } else {
+            ov.web[h].to = low.from;
+            ov.web[h].slack = 0.04f;
+        }
+        g_ps.strand_frames[h]++;
     }
 }
 
@@ -3645,7 +3864,13 @@ void game_step(JNIEnv* env, jclass cls) {
 // controllers, in 3D play, the game is HELD: no step (its time stands still), its sound hushed, its last pictures shown
 // from the views they were drawn from (the world still under the head). Focus back: it goes on where it was. True: this
 // frame was the held one (finished here).
-bool hold_frame(const quest::FrameInfo& fi) {
+void music_hold(JNIEnv* env, bool on) {  // the phone's music waits with the game (VrSound.hold)
+    if (env == nullptr || g_sound_cls == nullptr || g_sound_hold == nullptr) return;
+    env->CallStaticVoidMethod(g_sound_cls, g_sound_hold, static_cast<jboolean>(on));
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+bool hold_frame(JNIEnv* env, const quest::FrameInfo& fi) {
     const double now = now_seconds();
     const bool hold = !fi.focused && g_eyes_last && g_drawn_valid;
     if (!hold) {
@@ -3654,6 +3879,7 @@ bool hold_frame(const quest::FrameInfo& fi) {
                  now - g_held_since, g_held_frames);
             g_held_since = -1;
             sound_feel_hush(false);
+            music_hold(env, false);
         }
         return false;
     }
@@ -3662,6 +3888,7 @@ bool hold_frame(const quest::FrameInfo& fi) {
         g_held_frames = 0;
         g_holds++;
         sound_feel_hush(true);
+        music_hold(env, true);
         LOGI("vr: the headset took the controllers (the Quest menu, the recorder, a system dialog): the game is held "
              "(no step, its sound hushed, its last pictures kept still) until they come back");
     }
@@ -3733,7 +3960,7 @@ void j_step(JNIEnv* env, jclass cls) {
     if (!g_headset->begin_frame(fi)) {
         return;  // the session is not running: the game waits (begin_frame slept)
     }
-    if (hold_frame(fi)) return;  // 0.6.4 the Quest menu up in play: the game held
+    if (hold_frame(env, fi)) return;  // 0.6.4 the Quest menu up in play: the game held
     const double now = now_seconds();
     const float dt = static_cast<float>(std::clamp(fi.frame_seconds, 1.0 / 144.0, 1.0 / 30.0));
     g_frames++;
@@ -3969,7 +4196,7 @@ void j_step(JNIEnv* env, jclass cls) {
     if (fi.focused && g_opts_shown) {
         options_frame(env, fi, now, layers);  // the game gets nothing (release_all as they opened)
         set_swing_anchor(false, nullptr);
-        set_swing_reel(0, 0);
+        swing_drive_set(DriveAsk{});
     } else if (fi.focused) {
         if (!three_d && !cine_wait && fi.views_valid) {
             g_pointer_lock = phone ? poke_hand : -1;
@@ -4053,6 +4280,9 @@ void j_step(JNIEnv* env, jclass cls) {
             const PhysWeb& p = g_phys[h];
             in.web_held[h] = p.rope.state == RopeState::kHeld;
             in.web_cut[h] = p.cut;
+            in.web_down[h] = p.stood;
+            g_phys[h].stood = false;
+            if (p.by_grip && p.rope.state == RopeState::kSwinging) in.web_grip_hand = h;
             if (p.rope.holding() && fi.hand_valid[h]) in.web_dir[h] = normalize(p.rope.end() - fi.hand_grip[h].position);
         }
         mev = gamepad(env, *fg, in);
@@ -4078,15 +4308,10 @@ void j_step(JNIEnv* env, jclass cls) {
                     s_trig_at[h] = now;
                     s_trig_y[h] = y;
                 }
-                // (0.6.4 Physics: a hard yank straight down on a web that holds nearly overhead, nothing less: any other
-                // pull swings)
-                const bool overhead = g_phys[h].rope.holding() && in.web_dir[h].y > 0.8f;
-                const double in_time = g_physics_on ? 2.0 : 0.6;
-                const float yank = g_physics_on ? 2.4f : 1.5f;
-                if (down && s_was[h] && play_3d && now - s_trig_at[h] < in_time && gap > 1e-4 && gap < 0.1 &&
-                    (!g_physics_on || overhead)) {
+                // (0.6.4: not with Physics: there a yank on a web that holds is the web zip, phys_web_hands)
+                if (down && s_was[h] && play_3d && now - s_trig_at[h] < 0.6 && gap > 1e-4 && gap < 0.1 && !g_physics_on) {
                     const float speed = static_cast<float>((s_last_y[h] - y) / gap);
-                    if (s_trig_y[h] - y > 0.15f && speed > yank) {
+                    if (s_trig_y[h] - y > 0.15f && speed > 1.5f) {
                         s_pull_until = now + 0.8;
                         g_web_pull_hand = h;
                         g_web_pull_until = s_pull_until;
@@ -4114,7 +4339,7 @@ void j_step(JNIEnv* env, jclass cls) {
                             "everything slows down.", now);
             }
         }
-        phys_webs_pulled(mev, now);  // 0.6.4: the pull, the let-go, the swing's pivot and its rope for this step
+        phys_webs_pulled(mev, play_3d, now);  // 0.6.4: what bears him from this step on, what is let go
         g_ctl.a_jumps += mev.a_jumped && !g_ctl.a_was ? 1 : 0;
         g_ctl.a_was = mev.a_jumped;
         g_ctl.finisher_punches += mev.finisher_by_punch ? 1 : 0;
@@ -4144,7 +4369,7 @@ void j_step(JNIEnv* env, jclass cls) {
         release_all(env);
         g_poke_down = false;
         set_swing_anchor(false, nullptr);
-        set_swing_reel(0, 0);
+        swing_drive_set(DriveAsk{});
     }
     mark("vr: the eyes' matrices");
     // the eyes' matrices: from the last frame's camera now, from this frame's as soon as its draws show it
@@ -4415,13 +4640,14 @@ void j_step(JNIEnv* env, jclass cls) {
     if (play_3d && mev.swing_started && mev.swing_hand >= 0) {
         clip(mev.swing_hand, now, 0.35f, 0.015f, 0.02f, kFeelSwing);  // the shooter pressed
         if (g_physics_on) {
-            g_menu.hint("hint_swing_064", "Haul on the web to reel yourself in. Let go of the trigger to fly off, then shoot "
-                        "the next web.", now);
+            g_menu.hint("hint_swing_064", "Hold on and let the swing carry you, then let go of the trigger on the way up. Yank a "
+                        "web hard to zip to it.", now);
         } else {
             g_menu.hint("hint_swing", "Let go of the trigger to fly off the web. Tap it again to jump.", now);
         }
     }
     phys_webs_frame(fi, mev, play_3d && g_first_person && g_frame_owned && !g_cine_3d, now, dt);  // 0.6.4
+    phys_web_hands(fi, play_3d && g_first_person && g_frame_owned && !g_cine_3d, now, dt);
     web_haptics(fi, mev, play_3d, now, dt);
     move_haptics(mev, play_3d, now);
     // 0.6.3: the game's big sounds felt in both hands (sound_feel.h): an explosion, a crash, a heavy blow, in play and in
@@ -5023,17 +5249,23 @@ void j_step(JNIEnv* env, jclass cls) {
                 const PhysStats& q = g_ps;
                 const long caught = q.caught[0] + q.caught[1];
                 LOGI("vr: 0.6.4 webs over 10 s (%s, %s): shot %ld/%ld, caught %ld/%ld (on a surface %ld/%ld; %.1f m away on "
-                     "average), fell away %ld/%ld, pulled %ld/%ld, let go %ld/%ld (passed to the other hand %ld, the swing "
-                     "over %ld, landed %ld); the depth answered %ld times (%ld finer, %ld hardly in the picture); the game's "
-                     "swing entered %ld times, %ld hung from his web (rope %.1f m, taken in %.1f m, %.1f m at the shortest, "
-                     "%ld frames; the hand hauled %.1f m/s at most), %ld frames with a pivot, %ld without, %ld refused, its "
-                     "line moved %ld times; strands drawn %ld/%ld frames",
+                     "average), fell away %ld/%ld, pulled %ld/%ld, let go %ld/%ld (handed to the other hand %ld, the game's swing "
+                     "over %ld, landed %ld, standing with it %ld); the depth answered %ld times (%ld finer, %ld hardly in the picture); the game's "
+                     "swing entered %ld times, %ld hung from his web (rope %.1f m; the hand hauled %.1f m/s at most), %ld "
+                     "frames with a pivot, %ld without, %ld refused, its line moved %ld times; strands drawn %ld/%ld frames",
                      g_settings.swing_style == 1 ? "the game's own" : g_physics_on ? "Physics" : "Physics, not in third person",
                      g_settings.web_attach == 1 ? "buildings only" : "anywhere", q.shots[0], q.shots[1], q.caught[0],
                      q.caught[1], q.surface[0], q.surface[1], caught > 0 ? q.caught_sum / caught : 0.0, q.missed[0],
-                     q.missed[1], q.pulled[0], q.pulled[1], q.let_go[0], q.let_go[1], q.passed, q.cut_out, q.cut_land,
-                     q.answers, q.fine, q.unseen, q.enters, q.pivots, q.rope, q.reeled, q.shortest, q.reel_frames,
-                     q.haul_most, q.anchor_frames, q.anchor_no, q.refused, q.lines, q.strand_frames[0], q.strand_frames[1]);
+                     q.missed[1], q.pulled[0], q.pulled[1], q.let_go[0], q.let_go[1], q.handed, q.cut_out, q.cut_land, q.stood,
+                     q.answers, q.fine, q.unseen, q.enters, q.pivots, q.rope, q.haul_most, q.anchor_frames, q.anchor_no,
+                     q.refused, q.lines, q.strand_frames[0], q.strand_frames[1]);
+                const DriveStats ds = swing_drive_stats();
+                LOGI("vr: 0.6.4 his speed on the webs over 10 s: %ld rides, %ld steps (%ld in the game's Swing), fastest %.1f "
+                     "m/s, %.1f m risen at most, %ld zips asked (%.1f m/s at most) and %ld given, the web taken by the other "
+                     "hand %ld/%ld, let go %ld (the last at %.1f m/s), flown on %ld, stopped by the world %ld steps, skimmed %ld, "
+                     "the ground looked for %ld times and seen %ld",
+                     ds.rides, ds.steps, ds.kept, ds.fastest, ds.highest, q.zips, q.zip_most, ds.zips, q.taken[0], q.taken[1],
+                     ds.releases, ds.let_go_at, ds.flights, ds.blocked, ds.skims, ds.rays, ds.ray_hits);
                 g_ps = PhysStats{};
                 const SpideyStats ss = spidey_stats();
                 LOGI("vr: 0.6.4 Spider-Sense over 10 s (%s, %.0f s between): asked %ld times, began %ld, refused by the game's "
@@ -5155,6 +5387,7 @@ bool on_load(JavaVM* vm, JNIEnv* env) {
         g_ph_input = find(g_phone_cls, "input", "(FFZZI)I");
         g_ph_render = find(g_phone_cls, "render", "(Ljava/nio/ByteBuffer;)Z");
         g_sound_play = find(g_sound_cls, "play", "(Ljava/lang/String;F)V");
+        g_sound_hold = find(g_sound_cls, "hold", "(Z)V");
     }
     g_menu.set_card(&note_card);
     // 0.6.4 GameHooks (ours, in the game's process): the stall watchdog's clock, and its lines into this log (the

@@ -151,9 +151,12 @@ final class Options {
             + "way). Buildings only: a web must hit something within 40 m (a building, a wall, the street), or it "
             + "falls away and nothing swings.",
         Store.VR, "0", new String[] {"Anywhere", "Buildings only"}, new String[] {"0", "1"});
-    static final Option SWING_REEL = new Option(SWINGING, "swing_reel", "Haul on the web to reel in",
-        "Physics swinging: keep pulling the hand that holds the web and the rope gets shorter, so you rise and go faster. "
-            + "A swing from the street also takes in enough rope to clear the ground.", Store.VR, "1", ON_OFF, ONE_ZERO);
+    static final Option SWING_ZIP = new Option(SWINGING, "swing_zip", "Yank to web zip",
+        "Physics swinging: pull hard on a web that holds and it throws you to where it sticks. The stronger the yank, the "
+            + "faster you fly.", Store.VR, "1", ON_OFF, ONE_ZERO);
+    static final Option SWING_BOOST = new Option(SWINGING, "swing_boost", "Swing momentum",
+        "Physics swinging. Boosted: each swing carries you a little higher than you came from, so you gain speed. Real: as high "
+            + "as you came from, no higher, and slower.", Store.VR, "1", new String[] {"Boosted", "Real"}, ONE_ZERO);
     static final Option SWING_STEER = new Option(SWINGING, "swing_steer", "Steer swings with your web hand",
         "While a trigger holds a swing and the stick is left alone, point that hand the way to go.", Store.VR, "1",
         ON_OFF, ONE_ZERO);
@@ -343,7 +346,7 @@ final class Options {
         WORLD_SCALE, LEVEL,
         CUTSCENES, HUD_DISTANCE, HUD_WIDTH, MINIMAP, SCREEN_DISTANCE, SCREEN_WIDTH, TURN, TURN_SPEED, SNAP, MOVE_BY_HEAD, GESTURES,
         HEAD_DODGE, PALM_COUNTER, PUNCH_SPEED, SPIDEY_SENSE, SPIDEY_COOLDOWN, LEFT_HANDED, DEADZONE,
-        SWING_STYLE, WEB_ATTACH, SWING_REEL, SWING_STEER, AIR_FLIP, HAND_TOUCH, HAPTICS, HAPTIC_STRENGTH,
+        SWING_STYLE, WEB_ATTACH, SWING_ZIP, SWING_BOOST, SWING_STEER, AIR_FLIP, HAND_TOUCH, HAPTICS, HAPTIC_STRENGTH,
         HAPTIC_COMBAT, HAPTIC_SWING, HAPTIC_TOUCH, HAPTIC_MENU, HAPTIC_SOUND, VIGNETTE, VIGNETTE_STRENGTH, SNAP_BLINK, HINTS,
         RENDER_HEIGHT, REFRESH, FOVEATION, FOVEATION_DYNAMIC, CPU_LEVEL, GPU_LEVEL, SHARED_SHADOWS, SPACE_WARP, SHARPEN, SHOW_PERF, PROFILE,
         ANTI_ALIASING, MOTION_BLUR, HD_TEXTURES, SUIT_WEBS, SHADOWS, PEOPLE_SHADOWS, DETAIL_DISTANCE, GAME_FOV, VIEW_DISTANCE,

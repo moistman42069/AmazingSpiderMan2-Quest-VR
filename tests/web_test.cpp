@@ -77,7 +77,7 @@ static void ropes() {
             a.shoot(hand, Vec3{0, 0.02f, -1}, attach, now);
             const RopeEvents e = fly(a, now, told ? &sky : nullptr, 2);
             if (attach == 0) {
-                CHECK(e.caught && !a.surface && std::fabs(a.target - kWebReach) < 1e-3f && a.dir.y >= kAirLeastUp - 1e-3f,
+                CHECK(e.caught && !a.surface && std::fabs(a.target - kAirReach) < 1e-3f && a.dir.y >= kAirLeastUp - 1e-3f,
                       "anywhere: holds in the air (told %d, up %.2f)", told, a.dir.y);
             } else {
                 CHECK(e.missed && !e.caught && !a.holding(), "buildings only: falls away (told %d)", told);
@@ -134,17 +134,26 @@ static void ropes() {
     CHECK(!anchor_for_game(far_off, me, 2, 1, 100), "70 m away: no");
     CHECK(!anchor_for_game(bad, me, 2, 1, 100), "not a number: no");
 
-    // the reel: only ever asked to shorten, in bounds
-    CHECK(swing_reel(0.1f, 30, NAN).rate == 0, "no haul, high up: the rope as it is");
-    Reel q = swing_reel(1.0f, 30, NAN);
-    CHECK(std::fabs(q.rate - 8) < 1e-3f && q.least == kReelShortest, "a haul at 1 m/s: 8 m/s");
-    CHECK(swing_reel(9.0f, 30, NAN).rate == kReelMost, "a wild haul: at most %.0f m/s", kReelMost);
-    q = swing_reel(0, 40, 28);
-    CHECK(q.rate > 0 && std::fabs(q.least - 25.5f) < 1e-3f, "from the street, an anchor 28 m up on 40 m of rope: taken in to 25.5 m (%.1f)", q.least);
-    q = swing_reel(0, 40, 10);
-    CHECK(std::fabs(q.least - 24) < 1e-3f, "... never under 60%% of it (%.1f)", q.least);
-    CHECK(swing_reel(0, 20, 30).rate == 0, "a rope that clears the street: as it is");
-    CHECK(swing_reel(NAN, NAN, NAN).rate == 0, "not a number: nothing");
+    // swinging: a rope loose by a metre hangs, a jerk quivers in it and dies away, standing keeps the web
+    {
+        WebRope s;
+        double t = 900;
+        s.shoot(hand, up_ahead, 0, t);
+        RayAnswer near_wall;
+        near_wall.seen = 12, near_wall.hit = true, near_wall.dist = 20;
+        fly(s, t, &near_wall, 2);
+        s.swing();
+        CHECK(s.state == RopeState::kSwinging && s.strand(hand, t).slack == 0, "taut: straight");
+        s.loose = 1;
+        CHECK(s.strand(hand, t).slack > 1.5f, "a metre loose: it hangs, %.2f", s.strand(hand, t).slack);
+        s.loose = 0;
+        s.tug_at = t, s.tug = 1;
+        float most = 0;
+        for (int k = 0; k < 20; k++) most = std::max(most, std::fabs(s.strand(hand, t + 0.01 * k).slack));
+        CHECK(most > 0.02f && most < 0.06f && std::fabs(s.strand(hand, t + 0.7).slack) < 1e-6f, "a jerk quivers, %.3f, and is still", most);
+        s.stand();
+        CHECK(s.state == RopeState::kHeld && s.live(), "on his feet the web still holds");
+    }
 }
 
 int main() {

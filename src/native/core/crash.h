@@ -39,6 +39,9 @@ inline constexpr const char* kPhaseSceneCall =
 inline constexpr const char* kPhaseSenseCall =
     "a game call from a hook: its slow motion 0x330f70 or a sound 0x4ddf00 (Spider-Sense, the webs' sounds; off the "
     "next start if it crashes)";
+inline constexpr const char* kPhaseSwingCall =
+    "a game call from a hook: the swing's update 0x2dae3c / 0x2cb8a4 or the world's ray (Physics swinging; off the next "
+    "start if it crashes)";
 
 // The phase for a scope.
 struct Phase {

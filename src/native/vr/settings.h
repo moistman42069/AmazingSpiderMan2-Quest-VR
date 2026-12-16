@@ -71,7 +71,8 @@ struct Settings {
     // 0.6.4 where a web holds: 0 "Anywhere" (the default, the game's own: in the air, the sky included), 1 "Buildings
     // only" (it must hit something the game drew within reach, or it falls away)
     int web_attach = 0;
-    bool swing_reel = true;        // 0.6.4 Physics: hauling on the web while he swings takes the rope in
+    bool swing_zip = true;         // 0.6.4 Physics: a strong yank on a web that holds throws him to it
+    bool swing_boost = true;       // 0.6.4 Physics: a swing gains a little each time (off: as high as he came from)
     // 0.6.4 the Spider-Sense (off by default): an open hand held at the temple slows the game down for 3 s
     bool spidey_sense = false;
     float spidey_sense_cooldown = 20.0f;  // seconds from its start

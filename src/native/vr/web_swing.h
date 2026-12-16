@@ -4,8 +4,9 @@
 // hand at 110 m/s, holds where the scene's depth shows a surface along it within the game's own reach (SilkPredLen
 // 4000 units = 40 m) or, with web_attach "Anywhere", in the air at that reach (as the game: the sky included); with
 // "Buildings only" a web that meets nothing falls away. Held, it is a rope: slack while the hand is nearer than its
-// length, taut once he swings on it. The pull that starts the swing is motion.cpp's (MotionEvents.web_pulled); the
-// swing itself is the game's own pendulum, about this web's end (game_events.h set_swing_anchor: the game's hold point).
+// length, and once it bears him the swing on it is swing_physics.h's (swing_drive.cpp gives the game his speed, and the
+// web's end as its swing's pivot: game_events.h set_swing_anchor). From the ground the pull that starts it is motion.cpp's
+// (MotionEvents.web_pulled); in the air a web that holds bears him at once.
 // What the references gave (the owner's): SpidyVR (air anchors at most reach, a rope that only pulls, a yank of the hand
 // starts it), the openRAC port's fling (a hard yank along the swing), the GameCube Spider-Man 2 VR's web-swing.lua (the
 // rope taken in by the hand's pull, never written to the game mid-swing; its feel_tension: web_strand.h WebTension).
@@ -22,7 +23,8 @@ namespace tvr {
 constexpr float kWebSpeed = 110.0f;   // m/s out of the wrist (0.6.3's strand)
 constexpr float kWebReach = 40.0f;    // metres: the game's own swing reach (MCSettings SilkPredLen 4000 units)
 constexpr float kWebNearest = 1.5f;   // a surface nearer than this along the shot is the hand's own wall: not held
-constexpr float kAirLeastUp = 0.26f;  // a web held in the air is at least this steep (sin 15 degrees): a swing hangs
+constexpr float kAirReach = 30.0f;    // a web held in the air sticks this far out (a shorter rope: a rounder, quicker swing)
+constexpr float kAirLeastUp = 0.42f;  // ... and is at least this steep (sin 25 degrees): a swing hangs
 constexpr float kWebFallSeconds = 0.35f;  // a web let go or missed drops away this long
 constexpr float kAnchorLeastAbove = 2.5f;  // the game's swing is given the anchor only this far above him at least ...
 constexpr float kAnchorNearest = 3.0f;     // ... this far from him at least ...
@@ -73,7 +75,7 @@ inline WebHold web_hold(quest::Vec3 dir, const RayAnswer& a, bool answered, int 
     if (attach == 1) return w;
     w.holds = true;
     w.dir = air_dir(dir);
-    w.dist = kWebReach;
+    w.dist = kAirReach;
     return w;
 }
 
@@ -104,6 +106,9 @@ public:
                            // the hand coming nearer, which leaves it slack; taut once he swings)
     double shot_at = -10, held_at = -10, gone_at = -10;
     float span_at_catch = 0;
+    float loose = 0;       // swinging: metres the rope is from taut (swing_physics.h), for its look
+    double tug_at = -10;   // ... and the last jerk on it: it quivers
+    float tug = 0;         // 0..1
 
     bool live() const { return state == RopeState::kFlying || state == RopeState::kHeld || state == RopeState::kSwinging; }
     bool holding() const { return state == RopeState::kHeld || state == RopeState::kSwinging; }
@@ -166,7 +171,7 @@ public:
         } else if (state == RopeState::kHeld) {
             length = std::max(length, quest::length(end() - shooter));  // paid out as the hand goes further
         } else if (state == RopeState::kSwinging) {
-            length = quest::length(end() - shooter);  // taut: the game holds him on it
+            length = quest::length(end() - shooter) + loose;
         } else if (state == RopeState::kFalling && now - gone_at > kWebFallSeconds) {
             state = RopeState::kNone;
         }
@@ -176,7 +181,12 @@ public:
     void swing() {
         if (state == RopeState::kHeld) state = RopeState::kSwinging;
     }
-    // Let go (the trigger, a fight, a menu, the swing passed to the other hand): it drops away.
+    // He stands again with it still in hand: it holds, and bears nothing.
+    void stand() {
+        if (state == RopeState::kSwinging) state = RopeState::kHeld;
+        loose = 0;
+    }
+    // Let go (the trigger, a fight, a menu): it drops away.
     void let_go(double now) {
         if (state == RopeState::kNone || state == RopeState::kFalling) return;
         if (state == RopeState::kFlying) target = std::min(target, flown(now));  // (cut where its tip is)
@@ -202,7 +212,14 @@ public:
             s.alpha = std::clamp(1.0f - t / kWebFallSeconds, 0.0f, 1.0f);
         } else {
             s.to = end();
-            s.slack = state == RopeState::kSwinging ? 0.0f : rope_sag(length, quest::length(s.to - shooter));
+            const float span = quest::length(s.to - shooter);
+            s.slack = state == RopeState::kSwinging ? rope_sag(span + loose, span) : rope_sag(length, span);
+            // a jerk runs along it: it quivers, and is still again in half a second
+            const double since = now - tug_at;
+            if (since >= 0 && since < 0.6) {
+                s.slack += 0.05f * tug * std::min(1.0f, span / 8.0f) *
+                           static_cast<float>(std::exp(-since * 7.0) * std::sin(since * 6.2831853 * 11.0));
+            }
         }
         const float len = quest::length(s.to - shooter);
         s.on = std::isfinite(len) && len > 0.05f && s.alpha > 0.01f;
@@ -224,42 +241,6 @@ inline bool anchor_for_game(const float anchor[3], const float player[3], int up
     const float above = (anchor[up_axis] - player[up_axis]) * up_sign / per_metre;
     const float dist = std::sqrt(d2);
     return above >= kAnchorLeastAbove && dist >= kAnchorNearest && dist <= kAnchorFarthest;
-}
-
-// Taking the rope in while he swings on it (option swing_reel): the game's own swing pulls him toward its pivot, its
-// speed capped and the way there checked for walls, while he is farther from it than its rope's length: a length made a
-// little shorter each update is a rope being reeled in (game_events.h set_swing_reel). The player's haul on the web
-// (their hand drawn back along it) takes it in kReelPerHaul times as fast, kReelMost m/s at most; a swing begun near the
-// ground on a rope longer than its anchor is high takes it in by itself until it clears the ground (never under
-// kReelLeastShare of what it was): real web-shooters reel. Never longer, never under kReelShortest.
-constexpr float kReelHaulFrom = 0.35f;   // m/s of the hand along the web: less is no haul
-constexpr float kReelPerHaul = 8.0f;
-constexpr float kReelMost = 12.0f;
-constexpr float kReelShortest = 4.0f;    // metres
-constexpr float kReelClear = 2.5f;       // metres left under him at the bottom of the arc
-constexpr float kReelLeastShare = 0.6f;
-constexpr float kReelClearSpeed = 8.0f;
-struct Reel {
-    float rate = 0;       // m/s (0: the rope stays as it is)
-    float least = 0;      // metres: no shorter than this
-};
-// `haul` m/s; `rope` the length when the swing began; `above_ground` the anchor's height over the ground he swung from
-// (not finite: he did not begin near it).
-inline Reel swing_reel(float haul, float rope, float above_ground) {
-    Reel r;
-    if (!std::isfinite(rope) || !(rope > 0)) return r;
-    if (std::isfinite(haul) && haul > kReelHaulFrom) {
-        r.rate = std::min(kReelMost, kReelPerHaul * haul);
-        r.least = kReelShortest;
-        return r;
-    }
-    if (!std::isfinite(above_ground)) return r;
-    const float clear = std::max({kReelShortest, above_ground - kReelClear, kReelLeastShare * rope});
-    if (clear < rope) {
-        r.rate = kReelClearSpeed;
-        r.least = clear;
-    }
-    return r;
 }
 
 }  // namespace tvr

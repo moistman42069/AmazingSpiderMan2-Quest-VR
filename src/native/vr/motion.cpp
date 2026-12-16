@@ -143,7 +143,7 @@ MotionEvents Motion::update(const MotionInput& in, PadOut& out) {
     const bool body = in.play && m_s.gestures && fi.views_valid;
     const bool fight = in.combat || in.fighting;
     // no gesture while he holds onto a web or a wall, or flies outside a fight: the arms are for the swing then
-    if (in.swinging || in.on_wall || m_trig_down[0] || m_trig_down[1] || m_web_out[0] || m_web_out[1] || m_a_jump ||
+    if (in.swinging || in.on_wall || m_trig_down[0] || m_trig_down[1] || m_web_out[0] || m_web_out[1] || in.web_grip_hand >= 0 || m_a_jump ||
         (in.in_air && !fight)) {
         m_quiet_until = now + kQuietAfter;
     }
@@ -326,8 +326,11 @@ MotionEvents Motion::update(const MotionInput& in, PadOut& out) {
         // with the gestures, a trigger pulled in a closed hand or in a fight is never a swing, not even when the hand
         // opens or the fight ends with it still held: a swing begins with a fresh pull of an open hand (and goes on if
         // the hand closes on the web)
+        // (in a fight only past the web shot's own 0.55: up to 0.6.3 one frame between the two on the way down spent it,
+        // and any but the quickest pull shot nothing; one resting between them as the fight ends is spent then)
         if (trig[h] < 0.3f) m_trig_spent[h] = false;
-        else if (!was && !m_web_out[h] && ((body && m_hand[h].fist) || in.fighting)) m_trig_spent[h] = true;
+        else if (!was && !m_web_out[h] && ((body && m_hand[h].fist) || (in.fighting && trig[h] > 0.55f) ||
+                                           (m_was_fighting && !in.fighting))) m_trig_spent[h] = true;
         if (!physics) {
             m_trig_down[h] = was ? trig[h] > 0.3f && !in.fighting : trig[h] > 0.55f && !m_trig_spent[h];
         } else {
@@ -347,6 +350,14 @@ MotionEvents Motion::update(const MotionInput& in, PadOut& out) {
             } else if (trig[h] < 0.3f || in.fighting || !in.play || in.menus || in.web_cut[h]) {
                 m_web_out[h] = m_web_swing[h] = false;  // let go (a fight or a menu lets it go too)
                 ev.web_let_go[h] = true;
+            } else if (m_web_swing[h] && in.web_down[h]) {
+                m_web_swing[h] = false;  // on his feet, the web still in his hand
+                m_pull_travel[h] = 0;
+                m_down_until = now + 0.4;
+            } else if (!m_web_swing[h] && in.web_held[h] && in.in_air && now >= m_down_until) {
+                m_web_swing[h] = true;  // in the air it bears him as it holds: his fall is the swing's
+                ev.web_pulled[h] = true;
+                m_pull_travel[h] = 0;
             } else if (!m_web_swing[h] && in.web_held[h] && t.valid) {
                 // the pull: the hand drawn back along the web (toward the body), fast enough and far enough
                 const Vec3 d = in.web_dir[h];
@@ -359,20 +370,13 @@ MotionEvents Motion::update(const MotionInput& in, PadOut& out) {
                     ev.web_pulled[h] = true;
                     ev.pull_speed[h] = along;
                     m_pull_travel[h] = 0;
-                    const int o = 1 - h;
-                    if (m_web_swing[o]) {  // swinging on the other hand's web: the swing passes to this one
-                        m_web_swing[o] = m_web_out[o] = false;
-                        m_trig_down[o] = false;
-                        m_trig_spent[o] = true;
-                        ev.web_passed[o] = ev.web_let_go[o] = true;
-                        m_r2_gap_until = now + 0.08;  // R2 let go a moment: the game begins a new swing on a press
-                    }
                 }
             }
             m_trig_down[h] = m_web_swing[h];
         }
         if (m_trig_down[h] && !was && !in.pointer_trigger) m_swing_hand = h;
     }
+    m_was_fighting = in.fighting;
     // 0.6.1 A (the owner's list): on the ground, where the game shows none of its A buttons, A is the jump (R2, held as
     // long as A: held on, the swing, as with a trigger); a fresh press in the air held 0.2 s is a flip (the port's,
     // option air_flip), never the game's A; where the game shows an A button (a finisher, a quick-time event, interact)
@@ -417,9 +421,10 @@ MotionEvents Motion::update(const MotionInput& in, PadOut& out) {
     ev.a_jumped = m_a_jump;
     // (Physics: A is the jump alone, a press of R2 as long as A up to 0.3 s: a swing comes only from a web)
     const bool a_r2 = m_a_jump && (!physics || in.now - m_a_since < 0.30);
+    const bool grip_web = physics && in.play && !in.menus && in.web_grip_hand >= 0;
     const bool r2 =
-        (!in.pointer_trigger && !in.fighting && now >= m_r2_gap_until && (m_trig_down[0] || m_trig_down[1])) || a_r2;
-    if (!m_trig_down[0] && !m_trig_down[1]) m_swing_hand = -1;
+        (!in.pointer_trigger && !in.fighting && (m_trig_down[0] || m_trig_down[1] || grip_web)) || a_r2;
+    if (!m_trig_down[0] && !m_trig_down[1]) m_swing_hand = grip_web ? in.web_grip_hand : -1;
     else if (m_swing_hand < 0 || !m_trig_down[m_swing_hand]) m_swing_hand = m_trig_down[1] ? 1 : 0;
     if (r2 && !m_r2) ev.swing_started = true;
     if (!r2 && m_r2) ev.swing_ended = true;

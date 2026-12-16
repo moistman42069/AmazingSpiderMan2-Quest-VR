@@ -51,7 +51,7 @@ struct Result {
     int l2_frames = 0, r1_frames = 0, r2_frames = 0, x_presses = 0;
     bool x_was = false;
     // 0.6.4 Physics swinging
-    int shots[2] = {0, 0}, pulled[2] = {0, 0}, let_go[2] = {0, 0}, passed[2] = {0, 0};
+    int shots[2] = {0, 0}, pulled[2] = {0, 0}, let_go[2] = {0, 0};
     double pulled_at = -1, r2_first = -1, r2_last = -1;
     Vec3 shot_dir;
     int flips[8] = {};                  // 0.6.4: flips begun of each kind (MotionEvents.flip)
@@ -113,7 +113,6 @@ Result run(Motion& m, int frames, const std::function<HandPose(double, int)>& at
             if (ev.web_shot[h]) r.shots[h]++, r.shot_dir = ev.shot_line[h].dir;
             if (ev.web_pulled[h]) r.pulled[h]++, r.pulled_at = f * kDt;
             if (ev.web_let_go[h]) r.let_go[h]++;
-            if (ev.web_passed[h]) r.passed[h]++;
             const int k = ev.aim[h].kind;
             if (k > 0 && k < 3) {
                 r.aim_frames[h][k]++;
@@ -293,6 +292,38 @@ int main(int argc, char** argv) {
                        clock);
         expect(f.b_frames == 0 && f.r2_frames == 0 && f.x_frames == 0 && o.r2_frames == 0,
                "a fist's trigger: nothing, not even when the hand opens with it held", f);
+    }
+    {
+        // 0.6.4: in a fight the web shot comes however slowly the trigger is pulled (up to 0.6.3 a pull with one frame
+        // between 0.30 and 0.55 was spent there and shot nothing), once a pull
+        for (const double ms : {0.0, 40.0, 80.0, 150.0, 400.0, 900.0}) {
+            Motion m;
+            m.configure(s);
+            g_tweak = [](MotionInput& in) { in.fighting = true; };
+            run(m, 36, [](double, int h) { return open(h == 0 ? kRestL : kRest); }, true, clock);
+            Result r = run(m, 100, [&](double t, int h) {
+                if (h == 0) return open(kRestL);
+                const double k = ms > 0 ? (t - 0.1) * 1000.0 / ms : (t > 0.1 ? 1.0 : 0.0);
+                return HandPose{Vec3{0.15f, 1.4f, -0.4f}, 0.0f, static_cast<float>(std::min(1.0, std::max(0.0, k))), true};
+            }, true, clock);
+            expect(r.thwips[1] == 1 && r.b_frames > 10 && r.r2_frames == 0 && r.shots[1] == 0,
+                   "a fight, a trigger pulled slowly: one web shot", r);
+            g_tweak = nullptr;
+        }
+        // a trigger resting half pulled as the fight ends, then pulled on: no swing and no web until it is let go
+        Motion m;
+        m.configure(s);
+        const auto half = [](double, int h) {
+            return h == 1 ? HandPose{Vec3{0.15f, 1.4f, -0.4f}, 0.0f, 0.45f, true} : open(kRestL);
+        };
+        g_tweak = [](MotionInput& in) { in.fighting = true; };
+        run(m, 36, half, true, clock);
+        g_tweak = nullptr;
+        run(m, 10, half, false, clock);
+        Result r = run(m, 36, [](double, int h) { return h == 1 ? shot(Vec3{0.15f, 1.4f, -0.4f}) : open(kRestL); }, false,
+                       clock);
+        expect(r.r2_frames == 0 && r.shots[1] == 0 && r.b_frames == 0,
+               "a trigger half pulled as the fight ends, pulled on after it: nothing", r);
     }
     {
         // the web hand: a trigger pulled with the hand open holds the swing; closing the hand and waving it is no punch
@@ -708,8 +739,45 @@ int main(int argc, char** argv) {
             Result r = run(m, 90, [&](double t, int h) {
                 return h == 1 ? shot(body) : HandPose{ease(reachL, bodyL, t, 0.4, 0.25), 0.0f, t > 0.1 ? 1.0f : 0.0f, true};
             }, false, clk);
-            yes(r.shots[0] == 1 && r.pulled[0] == 1 && r.passed[1] == 1 && r.r2_frames >= 80 && r.r2_frames < 90,
-                "the other hand's web, pulled: the swing passes to it (R2 let go a moment)", r);
+            yes(r.shots[0] == 1 && r.pulled[0] == 1 && r.let_go[1] == 0 && r.r2_frames == 90,
+                "the other hand's web, pulled: both bear him, the swing goes on", r);
+            r = run(m, 40, [&](double, int h) { return h == 1 ? open(body) : shot(bodyL); }, false, clk);
+            yes(r.let_go[1] == 1 && r.let_go[0] == 0 && r.r2_frames == 40, "the first let go: the swing goes on on the other", r);
+        }
+        {
+            Motion m;  // in the air a web bears him as it holds, no pull; down on his feet it is only in his hand
+            m.configure(ps);
+            g_tweak = {};
+            run(m, 20, [&](double, int h) { return open(h == 1 ? reach : kRestL); }, false, clk);
+            int n = 0;
+            g_tweak = [&](MotionInput& in) {
+                in.in_air = true;
+                in.web_held[1] = n++ >= 10;
+                in.web_dir[1] = Vec3{0, 0.6f, -0.8f};
+            };
+            Result r = run(m, 60, [&](double, int h) { return h == 1 ? shot(reach) : open(kRestL); }, false, clk);
+            yes(r.shots[1] == 1 && r.pulled[1] == 1 && r.r2_frames >= 48 && r.r2_frames <= 51, "in the air: it holds, he swings", r);
+            n = 0;
+            g_tweak = [&](MotionInput& in) {
+                in.in_air = n < 5;
+                in.web_held[1] = true;
+                in.web_down[1] = n++ == 0;
+                in.web_dir[1] = Vec3{0, 0.6f, -0.8f};
+            };
+            r = run(m, 60, [&](double, int h) { return h == 1 ? shot(reach) : open(kRestL); }, false, clk);
+            yes(r.let_go[1] == 0 && r.pulled[1] == 0 && r.r2_frames == 0, "he stands again: the web in his hand, no jump", r);
+        }
+        {
+            Motion m;  // a web held by the other hand's grip alone
+            m.configure(ps);
+            g_tweak = [](MotionInput& in) { in.web_grip_hand = 0; };
+            Result r = run(m, 40, [&](double, int h) {
+                return h == 1 ? open(kRest) : HandPose{kRestL, 1.0f, 0.0f, true};
+            }, false, clk);
+            yes(r.r2_frames == 40 && r.punches[0] == 0, "held by a grip: the swing goes on", r);
+            g_tweak = {};
+            r = run(m, 20, [&](double, int h) { return open(h == 1 ? kRest : kRestL); }, false, clk);
+            yes(r.r2_frames == 0, "... and ends with it", r);
         }
         {
             Motion m;  // the lead lets the web go (the swing over): R2 up, and the trigger still held shoots nothing

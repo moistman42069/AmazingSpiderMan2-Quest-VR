@@ -68,57 +68,6 @@ Mat4 view_matrix(const Pose& eye) {
 
 // ---- the glove: the right hand in its own frame (metres): origin the knuckles' middle, +X the back of the hand,
 // +Y toward the thumb, -Z the way the fingers point. The left is the right mirrored in its grip. (The phone's poke.)
-struct Bone {
-    Vec3 from, dir;
-    float length, width, thick;
-};
-
-struct FingerDef {
-    float y, z;            // knuckle
-    float len[3];
-    float width;
-};
-constexpr FingerDef kFingers[4] = {
-    {0.026f, 0.000f, {0.044f, 0.026f, 0.022f}, 0.0185f},  // first
-    {0.008f, -0.004f, {0.048f, 0.030f, 0.023f}, 0.0190f},  // middle
-    {-0.010f, 0.000f, {0.045f, 0.028f, 0.022f}, 0.0180f},  // ring
-    {-0.026f, 0.008f, {0.035f, 0.021f, 0.019f}, 0.0160f},  // little
-};
-
-// The hand's bones for the curls; tips[0..4] get the thumb's and the fingers' ends.
-int hand_bones(const float curl[5], Bone* out, Vec3 tips[5]) {
-    int n = 0;
-    out[n++] = {{0.0f, 0.0f, 0.095f}, {0, 0, -1}, 0.105f, 0.085f, 0.030f};  // palm (from the wrist to the knuckles)
-    out[n++] = {{0.0f, -0.002f, 0.155f}, {0, 0, -1}, 0.065f, 0.070f, 0.052f};  // cuff
-    const Vec3 axis{0, 1, 0};
-    for (int f = 0; f < 4; f++) {
-        const FingerDef& d = kFingers[f];
-        const float c = std::clamp(curl[f + 1], 0.0f, 1.0f);
-        const float bend[3] = {c * 1.45f, c * 1.70f, c * 1.10f};  // knuckle, middle and end joints
-        Vec3 p{0.0f, d.y, d.z};
-        Vec3 dir{0, 0, -1};
-        for (int s = 0; s < 3; s++) {
-            dir = norm3(turn(Vec3{0, 0, -1}, axis, bend[0] + (s > 0 ? bend[1] : 0) + (s > 1 ? bend[2] : 0)));
-            const float w = d.width * (1.0f - 0.08f * static_cast<float>(s));
-            out[n++] = {p, dir, d.len[s], w, w * 0.92f};
-            p = p + dir * d.len[s];
-        }
-        tips[f + 1] = p;
-    }
-    const float c = std::clamp(curl[0], 0.0f, 1.0f);
-    Vec3 p{-0.010f, 0.034f, 0.055f};
-    Vec3 dir = norm3(Vec3{-0.20f - 0.45f * c, 0.55f - 0.50f * c, -0.80f});
-    const float len[3] = {0.040f, 0.032f, 0.026f};
-    for (int s = 0; s < 3; s++) {
-        const float w = 0.022f - 0.002f * static_cast<float>(s);
-        out[n++] = {p, dir, len[s], w, w * 0.9f};
-        p = p + dir * len[s];
-        dir = norm3(dir + Vec3{-0.55f * c, -0.30f * c, 0.15f * c});
-    }
-    tips[0] = p;
-    return n;
-}
-
 // The hand's frame in the grip. OpenXR's grip pose: its origin is the palm's centre (on the palm's surface) as it holds
 // the handle; -Z runs through the curled fingers from the little finger to the thumb; +X is normal to the palm, into
 // it for the right hand (so the back of the right hand is +X; the left is the mirror image), and +Y = Z x X, so the

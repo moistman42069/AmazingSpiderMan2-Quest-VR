@@ -16,7 +16,7 @@
 
 <table align=center>
 <tr>
-<td align=center width="25%"><h3>🕸️</h3><b>Swing with your hands</b><br><sub>Shoot a web from your wrist, feel it catch, pull your hand in and swing on it. Haul to reel in, let go to fly, flip in the air.</sub></td>
+<td align=center width="25%"><h3>🕸️</h3><b>Swing with your hands</b><br><sub>Shoot a web from your wrist, feel it catch, and let your momentum carry you. Yank it to zip, climb it hand over hand, let go to fly.</sub></td>
 <td align=center width="25%"><h3>👊</h3><b>Fight with your fists</b><br><sub>The grip is always a fist. Jabs, hooks and uppercuts land on whoever you throw them at. Web them with an open hand.</sub></td>
 <td align=center width="25%"><h3>🥽</h3><b>Be Spider-Man</b><br><sub>First person from his eyes, his whole body yours by IK, in any suit. Or third person around you. Switch live.</sub></td>
 <td align=center width="25%"><h3>✋</h3><b>Hands that touch</b><br><sub>Palms rest on walls and ledges, fingers curl over edges, his shadow is yours, head included.</sub></td>
@@ -25,7 +25,7 @@
 <td align=center><h3>🎬</h3><b>Cutscenes around you</b><br><sub>The story's own cameras in stereo 3D all round you. Look anywhere, lean in. Or a big screen.</sub></td>
 <td align=center><h3>📳</h3><b>Feel everything</b><br><sub>The web's snap, catch and tug, landings, blows, walls, and the game's explosions shaking your hands.</sub></td>
 <td align=center><h3>📱</h3><b>Your phone</b><br><sub>A real 3D phone behind your hip: the game's menu on its glass, your own music with shuffle, a camera, and more.</sub></td>
-<td align=center><h3>⚙️</h3><b>A launcher and a VR menu</b><br><sub><!--n-->68<!--/n--> options, the same in both, most live. What's new, logs, hints and an updater built in.</sub></td>
+<td align=center><h3>⚙️</h3><b>A launcher and a VR menu</b><br><sub><!--n-->69<!--/n--> options, the same in both, most live. What's new, logs, hints and an updater built in.</sub></td>
 </tr>
 </table>
 
@@ -125,12 +125,14 @@ next. Each VR feature has an off switch or a choice in the options; the defaults
 
 ### Swinging and moving
 - **(0.6.4) Physics swinging**, the default: pull a trigger with that hand open and a web **flies from your wrist** to
-  where you point. Where the scene's depth shows a building, it sticks; your hand closes around it; then **pull that
-  hand toward you** and you swing from the very point your web holds. Shooting never makes you jump.
-- **(0.6.4) Haul on the web** and the rope gets shorter: you rise and go faster. A swing from the street takes in enough
-  rope to clear the ground. Let go to fly off, and shoot the next one with either hand.
+  where you point. Where the scene's depth shows a building, it sticks, and your hand closes around it. Shooting never
+  makes you jump. In the air the web carries you at once; on your feet, **pull that hand toward you** to take off.
+- **(0.6.4) Momentum does the swinging**: your weight on a rope that only pulls. Hold on and you fall into the arc, through
+  the bottom and up the other side; let go and you keep your speed. Near the street you skim over it.
+- **(0.6.4) Web zip**: yank a web hard and it throws you to where it sticks, the harder the faster.
+- **(0.6.4) Grab the web with either hand**: close your other hand round it and climb hand over hand, or hold a web in each.
 - **(0.6.4) A Swinging page of options**: swing style (Physics, or **The game's own**, where a trigger jumps and swings
-  at once as in 0.6.3), webs that attach **Anywhere** or to **Buildings only**, reeling, steering, flips.
+  at once as in 0.6.3), webs that attach **Anywhere** or to **Buildings only**, web zips, momentum, steering, flips.
 - **Webs in both eyes**: a three-thread strand from the shooter under each wrist, hidden behind what is in front of it.
   Your hand makes the web-shooting pose, then closes around the web once it catches.
 - **Steer** by pointing the web hand the way to go (or the left stick). **Web lift**: yank hard straight down on a web
@@ -143,7 +145,7 @@ next. Each VR feature has an off switch or a choice in the options; the defaults
 ### Fighting
 - **The grip alone is always a fist.** Throw it: jabs, hooks and uppercuts all count, each landing as your fist stops,
   on the enemy you throw it at; a hard one hits harder in your hand. Quick one-twos count.
-- **Web shots**: in a fight, pull a trigger quickly with that hand open: the web hits whoever you point at.
+- **Web shots**: in a fight, pull a trigger with that hand open: the web hits whoever you point at.
 - **Dodge** with a quick lean or duck, **counter** with an open palm pushed out when Spidey-sense flashes, or Y.
 - **Finishers** with a punch while the game's finisher prompt shows; mash prompts by punching fast.
 - **(0.6.4) Spider-Sense** (off by default): hold an open hand still at your temple and the game slows down for three
@@ -167,7 +169,7 @@ next. Each VR feature has an off switch or a choice in the options; the defaults
 
 ### Haptics
 - The web: its snap as it leaves, the thump as it catches, the tug as it goes taut, its pull (strongest at the bottom of
-  the arc and when you haul on it), the snap of letting go, web pulls.
+  the arc), a jerk when you zip, a tick when a web is in reach of your free hand, the snap of letting go.
 - Jumps, landings (a tap for a hop, a hard shake for a long fall), walls, flips, the wind of a dive, dodges, punches
   and the moment they land, the blows you take, Spidey-sense, footsteps, menus.
 - **Sound-driven**: the game's explosions and crashes, heard through its own audio, shake your hands in play and in
@@ -203,7 +205,7 @@ next. Each VR feature has an off switch or a choice in the options; the defaults
 ## What's new in 0.6.4
 
 - **Both eyes exact**: each eye uses the game's own projection moved to where that eye is. 1440p per eye by default.
-- **Webs you shoot, catch and pull on**: physics swinging with reeling, a Swinging page in the launcher and the headset.
+- **Webs you shoot, catch and pull on**: real momentum on real ropes, web zips, climbing hand over hand, a Swinging page in the launcher and the headset.
 - **A real 3D phone** with apps and a music player.
 - **Spider-Sense** slow motion (optional), **side flips and a twirl**.
 - **All controls and Hints** pages in the headset's VR menu, and a Hints page in the launcher.
@@ -218,7 +220,9 @@ In full: [docs/release-notes/0.6.4.md](docs/release-notes/0.6.4.md) · every ver
 | **Move / turn** | Left stick / right stick (smooth, or snap in the options) |
 | **Jump** | A |
 | **Shoot a web** | Pull a trigger with that hand open, where you point |
-| **Swing** | Keep the trigger held, pull that hand toward you; haul on to reel in; let go to fly off |
+| **Swing** | Keep the trigger held: in the air the web carries you. From the street, pull that hand toward you. Let go to fly on |
+| **Web zip** | Yank a web that holds, hard |
+| **Climb** | Close your other hand round the web and pull, hand over hand |
 | **Web lift** | Yank hard straight down on a web that holds overhead |
 | **Flip** | In the air: hold A and flick the stick (front, back, side, twirl) |
 | **Punch** | Grip (always a fist) and throw it, or X |
@@ -234,9 +238,9 @@ With Swing style on The game's own, a trigger jumps (tap) and swings (hold) inst
 
 ## Options
 
-<!--n-->68<!--/n--> options on eight pages, the same in the launcher and the headset's VR menu: **View** (camera, cutscenes, phone, HUD,
+<!--n-->69<!--/n--> options on eight pages, the same in the launcher and the headset's VR menu: **View** (camera, cutscenes, phone, HUD,
 minimap, big screen), **Controls** (turning, motion combat, dodges, punch speed, Spider-Sense, left-handed), **Swinging** (swing style, where
-webs attach, reeling, steering, flips),
+webs attach, web zips, momentum, steering, flips),
 **Hands and haptics** (hands touch the world, each vibration group), **Comfort** (vignette, snap blink, hints),
 **Performance** (resolution, refresh rate, foveation, CPU/GPU, SpaceWarp, sharpening), **Game** (RedMemories' anti-
 aliasing, motion blur, HD textures, suit webs, and the game's own shadows, detail, crowds and effects), **Support** (eye
@@ -296,6 +300,7 @@ game's data, sign, verify). PC tests: `python -I tools/test_<name>.py`. Everythi
 
 ## Credits
 
+- **[SpidyVR](https://github.com/IlyaMez/SpidyVR)** (GPL-3.0) by IlyaMez: the model for the physics swinging (the rope that only pulls, the yank, climbing, skimming the street).
 - **[RedMemories](https://github.com/RedMemories/TheAmazingSpiderman2Revived)**: TASM2 Revived, the runtime that runs
   the game's original code on modern Android, with their fixes and HD textures. Without it there would be no VR
   version. Their runtime (`libtasmr.so`, `libtasm2aot.so`, the guest image) ships in the APK as in their release, used

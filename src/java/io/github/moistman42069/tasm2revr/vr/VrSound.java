@@ -40,6 +40,11 @@ public final class VrSound {
         return handler;
     }
 
+    /** The game held or going on (the Quest menu, from the native side): the phone's music waits with it. */
+    public static void hold(boolean on) {
+        PhoneMusic.hold(on);
+    }
+
     /**
      * Plays one of SfxSynth.NAMES ("tap", "open", "close", "back", "unlock", "error", "phone_out", "phone_away",
      * "shutter", "spidey_sense") at `gain` (0..1, 1 its full level). The same sound again restarts it.

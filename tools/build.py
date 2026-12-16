@@ -374,6 +374,7 @@ NATIVE_SOURCES = [
     "src/native/vr/space_warp_math.cpp",
     "src/native/vr/phone.cpp",
     "src/native/vr/spidey_sense.cpp",
+    "src/native/vr/swing_drive.cpp",
     "src/native/game/guest.cpp",
     "src/native/xr/xr_openxr.cpp",
 ]

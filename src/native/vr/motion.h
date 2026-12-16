@@ -64,8 +64,9 @@ struct MotionSettings {
     float deadzone = 0.15f;
     bool air_flip = true;        // 0.6.1: A held 0.2 s in the air (a fresh press) flips him (the port's flip)
     // 0.6.4 (option swing_style): 0 Physics: outside the game's combat states an open hand's trigger SHOOTS a web (no R2,
-    // no jump: MotionEvents.web_shot); once the lead says it holds (MotionInput.web_held), a pull of that hand toward
-    // where it holds starts the swing: R2 from then on for as long as the trigger stays held (MotionEvents.web_pulled).
+    // no jump: MotionEvents.web_shot); once the lead says it holds (MotionInput.web_held) it bears him: in the air at
+    // once, on his feet with a pull of that hand toward where it holds (MotionEvents.web_pulled): R2 from then on for as
+    // long as the trigger stays held. Both hands may have a web at the same time: both bear him, R2 goes on.
     // 1 The game's own (0.6.3): the trigger is R2 (a tap jumps, held it swings).
     int swing_style = 0;
 };
@@ -96,14 +97,12 @@ struct MotionEvents {
     // 0.6.4 Physics swinging (MotionSettings.swing_style 0): a web shot from this hand (its trigger pulled afresh, the
     // hand open, outside the game's combat states): along shot_line (tracking, absolute; the lead flies it and says when
     // it holds); the pull that started the swing on it (R2 from this frame); the trigger let go of a web shot (the lead
-    // lets the web go; while it swung, the game's own release); a web of this hand ended by a pull on the other hand's
-    // (the swing passes to that one: the lead lets this one go)
+    // lets the web go, or it stays with the other hand that has taken hold of it)
     bool web_shot[2] = {false, false};
     AimLine shot_line[2];
     bool web_pulled[2] = {false, false};
     float pull_speed[2] = {0, 0};  // the pull's speed along the web (m/s), for the log and the tug's strength
     bool web_let_go[2] = {false, false};
-    bool web_passed[2] = {false, false};
     bool a_jumped = false;       // 0.6.1: A is the jump now (no A prompt of the game's was shown as it was pressed)
     bool finisher_by_punch = false;  // 0.6.1: a punch pressed A for the game's finisher prompt
     // Each hand's line for the game's target this frame (kind kAimNone: none). A punch's from the moment its stroke is
@@ -141,6 +140,8 @@ struct MotionInput {
     quest::Vec3 web_dir[2];
     bool web_cut[2] = {false, false};  // the lead let that hand's web go (the swing is over, he landed): R2 up, and the
                                        // next web needs a fresh pull of the trigger
+    bool web_down[2] = {false, false};  // he stands again, the web still in that hand: the swing is over, the web is not
+    int web_grip_hand = -1;      // a hand that swings on a web held by its grip (the one that shot it has let go): R2
     float anchor_yaw = 0;        // tracking yaw that the game's camera forward stands for
     // Turning: the game's camera yaw (radians, any zero) this frame and whether it is known; first person turns the
     // view itself (own_yaw) and leaves the game's camera alone.
@@ -209,13 +210,14 @@ private:
     double m_x_since = -10;
     bool m_trig_down[2] = {false, false};
     bool m_trig_spent[2] = {false, false};  // pulled as a fist's or a web shot's: never a swing until let go
+    bool m_was_fighting = false;
     // 0.6.4 Physics: a web out of this hand (its trigger held since the shot), the swing begun on it by a pull, the
     // pull's stroke so far (metres along the web), and R2 let go until then (a swing passed from hand to hand: the game
     // starts a new swing only on a fresh press)
     bool m_web_out[2] = {false, false};
     bool m_web_swing[2] = {false, false};
     float m_pull_travel[2] = {0, 0};
-    double m_r2_gap_until = -10;
+    double m_down_until = -10;   // Physics: he has just come to stand: his web does not bear him again at once
     int m_swing_style = -1;  // the style last frame (a change lets every web go)
     // a stick's click is the game's only once it is held alone this long (recentring clicks both, one a moment before)
     double m_click_at[2] = {-1, -1};
