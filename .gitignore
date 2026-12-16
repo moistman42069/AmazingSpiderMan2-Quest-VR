@@ -1,0 +1,39 @@
+# TASM2 Quest VR: only the port's own source, docs and texts are published.
+# Never: the signing key, the game's data, decompiled game code, build output, research or session notes.
+/keys/
+*.jks
+*.keystore
+keystore.properties
+local.properties
+/build/
+/dist/
+/re/
+/refs/
+/toolchain/
+/notes/
+/HANDOFF.md
+/NEXT_SESSION_PROMPT.md
+/spiderman_skeleton.json
+
+# APKs, native libraries, game data, videos
+*.apk
+*.apks
+*.aab
+*.idsig
+*.so
+*.obb
+*.pak
+*.dex
+*.smali
+*.lang
+*.mp4
+
+# Python, editors, OS
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store

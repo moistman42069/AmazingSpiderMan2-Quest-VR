@@ -1,0 +1,13 @@
+OpenXR loader (libopenxr_loader.so)
+Copyright The Khronos Group Inc. Licensed under the Apache License, Version 2.0.
+
+TASM2 Revived runtime (libtasmr.so, libtasm2aot.so, libtasm2arm32.so data), by RedMemories
+Shipped as in their release, used with credit. It includes dynarmic (0BSD) and oaknut (MIT) by their authors.
+
+tasm2_nx (input notes, not code)
+Copyright (c) 2026 Bora Eskicioğlu / BESK Entertainment. MIT License.
+
+Batman: Arkham Knight VR (design reference)
+Copyright (c) 2024+ Filippo Tarpini. Custom MIT License: reuse names the authors or the project.
+
+The VR port's own code is GPL-3.0-or-later.

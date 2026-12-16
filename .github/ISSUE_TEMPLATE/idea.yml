@@ -1,0 +1,15 @@
+name: Idea
+description: Something the port could do, or do better
+title: "[idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What it would change for you in the headset

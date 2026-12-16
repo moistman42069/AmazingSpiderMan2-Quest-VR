@@ -1,0 +1,16 @@
+The Amazing Spider-Man 2 VR for Quest: an unofficial, free fan port. Not affiliated with or endorsed by Gameloft, Marvel or Sony.
+
+The game
+The Amazing Spider-Man 2 (2014) by Gameloft. Spider-Man and all related characters are Marvel's. All rights to the game, its characters and its content belong to their owners.
+
+TASM2 Revived, by RedMemories
+This port is built on RedMemories' TASM2 Revived, which brings the game back on modern Android: its runtime runs the game's original code, with their fixes and HD textures. Without it there would be no VR version. Thank you.
+https://github.com/RedMemories/TheAmazingSpiderman2Revived
+
+The VR port
+By moistman42069, with the VR layers of the same author's other Quest ports.
+
+With thanks to
+• tasm2_nx by Bora Eskicioğlu / BESK Entertainment: notes on the game's controller and touch input.
+• Batman: Arkham Knight VR by Filippo Tarpini: a reference for the VR design (camera, combat, comfort).
+• The Khronos Group: the OpenXR loader.

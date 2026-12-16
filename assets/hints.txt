@@ -1,0 +1,36 @@
+## Getting started
+Point and pull the trigger to tap. B goes back.
+Hold the Menu button for the VR options (the launcher's, here in the headset). A tap of Menu is the game's own pause.
+Hold the Menu button for the VR options; tap it to pause the game.
+First person: the right stick turns. Click both sticks to recentre; the view is in the menu.
+The VR menu has every control (All controls) and these hints (Hints) as pages of their own.
+
+## Swinging and moving
+Pull a trigger with that hand open to shoot a web. Once it holds, pull that hand toward you to swing on it. A jumps.
+Haul on the web to reel yourself in. Let go of the trigger to fly off, then shoot the next web.
+That web met nothing to hold: with Webs attach on Buildings only, it must hit something (VR options, Swinging).
+With Swing style on The game's own (VR options, Swinging), a trigger jumps and swings at once, as the game does:
+Swing: hold a trigger with that hand open (the web comes from it) and point the hand the way to go. Tap a trigger to jump.
+Let go of the trigger to fly off the web. Tap it again to jump.
+In the air, hold A and flick the stick: forward a front flip, back a back flip, left or right a side flip, a diagonal a twirl. Keep A held and flick again to chain them.
+
+## Fighting
+Your hands are his. Grip is always a fist: just punch, at who you want to hit. In a fight, pull a trigger with that hand open to web who you point at.
+Spider-Sense: hold an open hand still at your temple for a moment and everything slows down.
+The Spider-Sense is off until you turn it on (VR options, Controls), with how long it rests between uses.
+Nothing pops up in a fight: the hints wait until it is over.
+
+## The phone
+Your phone is behind your hip: reach back and hold the grip to take it out. The game's menu, your music and more are on it.
+Your phone: raise it and look at it, or tap it. Tap its apps with your other hand's finger. Let go of the grip to put it away.
+Your own songs: put them in the headset's Music folder, in a folder named TASM2 Quest VR, and press Allow access in the phone's Music app once. It plays them, shuffled if you like, with the phone away too.
+
+## The city and its people
+Raise an open hand to people in front of you and they greet you. When one waves, touch their raised hand for a high five.
+
+## Cutscenes
+A cutscene, all around you: look anywhere. To skip it, point at Skip and pull the trigger.
+
+## Pausing and the Quest menu
+Opening the Quest menu pauses the game where it is; close it and it goes on. Meta's screen recording works while you play.
+Logs: the launcher's Logs page keeps the last run and the three before it; Save the logs (VR menu, Support) puts them all in Downloads.

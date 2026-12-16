@@ -1,0 +1,30 @@
+The Amazing Spider-Man 2 Quest VR
+An unofficial, free fan port. Not affiliated with or endorsed by Gameloft, Marvel, Sony Pictures, Meta or RedMemories.
+
+THIS REPOSITORY
+The VR port's own code (src/, tests/, tools/, scripts/) and its documentation: GNU General Public License v3.0 or
+later (LICENSE), by moistman42069 and contributors. Source files say so with SPDX-License-Identifier: GPL-3.0-or-later.
+The repository holds no part of the game, its data, RedMemories' runtime, decompiled game code, or any key.
+
+WHAT THE RELEASED APK CARRIES BESIDES THE PORT'S CODE
+- The Amazing Spider-Man 2 (2014) by Gameloft: the game's code and data, as RedMemories' TASM2 Revived release ships
+  them. All rights to the game, its characters and its content belong to their owners. Spider-Man and all related
+  characters are trademarks of Marvel.
+- TASM2 Revived by RedMemories (https://github.com/RedMemories/TheAmazingSpiderman2Revived): its runtime
+  (libtasm2.so, shipped renamed as libtasmr.so; libtasm2aot.so; the libtasm2arm32.so guest image), its Java glue and
+  its HD textures, shipped as in their release (v1.9.1) and used with credit. The runtime includes dynarmic (0BSD) and
+  oaknut (MIT) by their authors.
+- The OpenXR loader for Android (libopenxr_loader.so), Copyright The Khronos Group Inc., Apache License 2.0.
+
+REFERENCES (no code taken)
+- tasm2_nx, Copyright (c) 2026 Bora Eskicioglu / BESK Entertainment, MIT License: notes on the game's controller
+  and touch input (https://github.com/boraeskicioglu/tasm2_nx).
+- Batman: Arkham Knight VR, Copyright (c) 2024+ Filippo Tarpini, custom MIT License (reuse names the authors or the
+  project): a reference for the VR design (https://github.com/andyalpa/Batman-Arkham-Knight-VR).
+
+PICTURES
+docs/images/logo.png is the game's own app icon (Gameloft), taken from the APK, and the banner is made around it;
+the screenshots are captures of the port running on a Quest 3. They show the game's art and are used only to identify
+it. They are not under this repository's license.
+
+The launcher shows the same notices (About: assets/credits.txt and assets/third_party_notices.txt).

@@ -1,0 +1,5 @@
+# Files are kept byte for byte as the live tree has them (some sources and assets/*.txt are CRLF on purpose:
+# tools/build.py packs assets/*.txt into the APK as they are). No line-ending conversion, ever.
+* -text
+*.png binary
+*.jpg binary
