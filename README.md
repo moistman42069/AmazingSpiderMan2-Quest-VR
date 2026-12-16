@@ -82,8 +82,7 @@ Guides: [docs/PLAYERS.md](docs/PLAYERS.md) (the player's guide) · [docs/CONTROL
 You need a **Meta Quest 3, 3S, 2 or Pro** in developer mode, and a way to sideload: [SideQuest](https://sidequestvr.com)
 or `adb` from a PC. About 3.5 GB free on the headset (the APK, and the game's data unpacked once on the first start).
 
-1. Download `TASM2QuestVR-X.Y.Z.apk` from the [Releases](../../releases) page. **There is no release yet**: until the
-   first one, build it yourself ([docs/BUILDING.md](docs/BUILDING.md)).
+1. Download `TASM2QuestVR-X.Y.Z.apk` from the [Releases](../../releases) page. **There is no release yet**
 2. Install it: drag it onto SideQuest, or `adb install -r TASM2QuestVR-X.Y.Z.apk`. It installs beside RedMemories'
    TASM2 Revived (another package name), never over it.
 3. On the headset, open **TASM2 Quest VR** from the library (Unknown sources). The launcher opens as a panel.
